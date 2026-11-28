@@ -2,10 +2,11 @@ import { installSounds } from './crystal/sound';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { idbPersister } from './lib/offline';
 import './styles/app.css';
 import './styles/crystal.css';
-import { useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { startCrystal } from './crystal/scene';
 import { installPageTurn } from './crystal/pageTurn';
 installPageTurn();
@@ -21,24 +22,41 @@ import { EditorProvider } from './components/Editors';
 import { Shell } from './components/Shell';
 import Login from './pages/Login';
 import Home from './pages/Home';
-import CalendarPage from './pages/Calendar';
-import DayPage from './pages/Day';
-import TasksPage from './pages/Tasks';
-import ProjectsPage from './pages/Projects';
-import FilesPage from './pages/Files';
-import SettingsPage from './pages/Settings';
-import SocialPage from './pages/Social';
-import ContactsPage from './pages/Contacts';
-import IdeasPage from './pages/Ideas';
+const CalendarPage = lazy(() => import('./pages/Calendar'));
+const DayPage = lazy(() => import('./pages/Day'));
+const TasksPage = lazy(() => import('./pages/Tasks'));
+const ProjectsPage = lazy(() => import('./pages/Projects'));
+const FilesPage = lazy(() => import('./pages/Files'));
+const SettingsPage = lazy(() => import('./pages/Settings'));
+const SocialPage = lazy(() => import('./pages/Social'));
+const ContactsPage = lazy(() => import('./pages/Contacts'));
+const IdeasPage = lazy(() => import('./pages/Ideas'));
 import { applySimple } from './lib/prefs';
 import { startAutoIcons } from './lib/autoIcons';
+import { startI18n } from './lib/i18n';
 applySimple();
 startAutoIcons();
-import NftCollectionsPage from './pages/NftCollections';
-import ProjectWorkspace from './pages/project/Workspace';
-import OpportunitiesPage from './pages/Opportunities';
-import CommonGallery from './pages/Gallery';
+startI18n();
+const NftCollectionsPage = lazy(() => import('./pages/NftCollections'));
+const ProjectWorkspace = lazy(() => import('./pages/project/Workspace'));
+const OpportunitiesPage = lazy(() => import('./pages/Opportunities'));
+const CommonGallery = lazy(() => import('./pages/Gallery'));
+const PagesPage = lazy(() => import('./pages/Pages'));
+const InboxPage = lazy(() => import('./pages/Inbox'));
+const ArtworksPage = lazy(() => import('./pages/Artworks'));
+const CertificatePage = lazy(() => import('./pages/Print').then((m) => ({ default: m.CertificatePage })));
+const KitPrintPage = lazy(() => import('./pages/Print').then((m) => ({ default: m.KitPrintPage })));
+const PriceListPage = lazy(() => import('./pages/Print').then((m) => ({ default: m.PriceListPage })));
+const KitPage = lazy(() => import('./pages/Kit'));
+const TagsPage = lazy(() => import('./pages/Tags'));
+const PagePrint = lazy(() => import('./pages/PagePrint'));
+const SummaryPage = lazy(() => import('./pages/Summary'));
+const TemplatesPage = lazy(() => import('./pages/Library').then((m) => ({ default: m.TemplatesPage })));
+const TrashPage = lazy(() => import('./pages/Library').then((m) => ({ default: m.TrashPage })));
 import { todayKey } from './lib/dates';
+import { CAL } from './lib/defs';
+import { LegacyRedirect } from './lib/legacyRoutes';
+function CalendarDefault() { return <Navigate to={`/calendar/${CAL.view}`} replace />; }
 
 function CrystalCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -53,10 +71,15 @@ function App() {
   if (!session) return <Login />;
   return (
     <EditorProvider>
+      <Suspense fallback={<div className="auth"><span className="cr-loading">Opening the journal…</span></div>}>
       <Routes>
+        <Route path="print/certificate/:id" element={<CertificatePage />} />
+        <Route path="print/price-list" element={<PriceListPage />} />
+        <Route path="print/kit/:id" element={<KitPrintPage />} />
+        <Route path="print/page/:id" element={<PagePrint />} />
         <Route element={<Shell />}>
           <Route index element={<Home />} />
-          <Route path="calendar" element={<Navigate to="/calendar/year" replace />} />
+          <Route path="calendar" element={<CalendarDefault />} />
           <Route path="calendar/:view/:date?" element={<CalendarPage />} />
           <Route path="day" element={<Navigate to={`/day/${todayKey()}`} replace />} />
           <Route path="day/:date" element={<DayPage />} />
@@ -69,12 +92,21 @@ function App() {
           <Route path="ideas" element={<IdeasPage />} />
           <Route path="collections" element={<NftCollectionsPage />} />
           <Route path="collections/:slug" element={<NftCollectionsPage />} />
+          <Route path="pages/:id?" element={<PagesPage />} />
+          <Route path="inbox" element={<InboxPage />} />
+          <Route path="artworks/:id?" element={<ArtworksPage />} />
+          <Route path="kit" element={<KitPage />} />
+          <Route path="tags/:id?" element={<TagsPage />} />
           <Route path="gallery" element={<CommonGallery />} />
           <Route path="files" element={<FilesPage />} />
           <Route path="settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="templates" element={<TemplatesPage />} />
+          <Route path="trash" element={<TrashPage />} />
+          <Route path="summary/:period?" element={<SummaryPage />} />
+          <Route path="*" element={<LegacyRedirect />} />
         </Route>
       </Routes>
+      </Suspense>
     </EditorProvider>
   );
 }
@@ -83,13 +115,14 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={{ persister: idbPersister(), maxAge: 7 * 24 * 3600_000, buster: 'v1',
+      dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && !['signed', 'search', 'weather', 'backups'].includes(String(q.queryKey[0])) } }}>
       <ToastProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
           <CrystalCanvas />
           <App />
         </BrowserRouter>
       </ToastProvider>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   </StrictMode>,
 );

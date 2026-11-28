@@ -1,4 +1,9 @@
+import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { LayoutTemplate } from 'lucide-react';
+import { TemplatePicker } from '../components/TemplateUI';
+import { eventDraft } from '../lib/templates';
+import { CAL, calShows } from '../lib/defs';
 import { CalendarCheck, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { PageHead } from '../components/Shell';
 import { useEditors } from '../components/Editors';
@@ -7,7 +12,7 @@ import { useToast } from '../components/ui';
 import { useCalendarRange, useHolidays, useSaveEvent, useSaveTask, useYearEntries, type CalData } from '../lib/data';
 import {
   addDays, addMonths, dayKeyOf, endOfMonth, formatLong, formatShort, hhmm, isValidKey, key, minutesOf, monthMatrix, MONTHS,
-  parseKey, startOfMonth, startOfWeek, todayKey, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_SHORT, weekdayOf, type DayKey,
+  parseKey, startOfMonth, startOfWeek, todayKey, WEEKDAYS, WEEKDAYS_MIN, WEEKDAYS_SHORT, weekdayOf, weekHead, type DayKey,
 } from '../lib/dates';
 import { countryName, flag } from '../lib/countries';
 import { OPP_DATE_LABEL, type CalEvent, type Holiday, type SocialPost, type Task } from '../lib/types';
@@ -15,7 +20,7 @@ import { OPP_DATE_LABEL, type CalEvent, type Holiday, type SocialPost, type Task
 const VIEWS: [string, string][] = [['year', 'Year'], ['month', 'Ay'], ['week', 'Week'], ['day', 'Day'], ['agenda', 'Agenda']];
 
 export default function CalendarPage() {
-  const { view = 'year', date } = useParams();
+  const { view = CAL.view, date } = useParams();
   const d = isValidKey(date) ? date : todayKey();
   if (view === 'day') return <Navigate to={`/day/${d}`} replace />;
   if (!VIEWS.some(([v]) => v === view)) return <Navigate to="/calendar/year" replace />;
@@ -25,6 +30,7 @@ export default function CalendarPage() {
 function CalendarInner({ view, d }: { view: string; d: DayKey }) {
   const nav = useNavigate();
   const { openTask, openEvent } = useEditors();
+  const [evTpl, setEvTpl] = useState(false);
   const { y } = parseKey(d);
   const step = (n: number) => {
     const next = view === 'year' ? key(y + n, 0, 1) : view === 'month' ? addMonths(startOfMonth(d), n) : view === 'week' ? addDays(d, 7 * n) : addDays(d, 30 * n);
@@ -44,8 +50,10 @@ function CalendarInner({ view, d }: { view: string; d: DayKey }) {
           <button type="button" className="btn btn-glass icon-btn" onClick={() => step(1)} aria-label="Next"><ChevronRight size={18} /></button>
         </div>
         <button type="button" className="btn btn-glass" onClick={() => openEvent({ starts_at: undefined })}><Plus size={15} />Event</button>
+        <button type="button" className="btn btn-glass" onClick={() => setEvTpl(true)}><LayoutTemplate size={15} />From template</button>
         <button type="button" className="btn btn-primary" onClick={() => openTask({ due_date: d })}><Plus size={15} />Task</button>
       </PageHead>
+      {evTpl && <TemplatePicker kind="event" title="New event from template" blankLabel="Blank event" onClose={() => setEvTpl(false)} onBlank={() => openEvent({ starts_at: undefined })} onPick={(t) => openEvent(eventDraft(t) as never)} />}
       {view === 'year' && <YearView year={y} />}
       {view === 'month' && <MonthView d={d} />}
       {view === 'week' && <WeekView d={d} />}
@@ -89,7 +97,7 @@ function YearView({ year }: { year: number }) {
           <div key={m} className={`mini-month${today.startsWith(`${year}-${String(m + 1).padStart(2, '0')}`) ? ' current' : ''}`}>
             <h3><Link to={`/calendar/month/${key(year, m, 1)}`}>{name}</Link></h3>
             <div className="mm-grid">
-              {WEEKDAYS_MIN.map((w, i) => <span key={i} className="wd">{w}</span>)}
+              {weekHead(WEEKDAYS_MIN).map((w, i) => <span key={i} className="wd">{w}</span>)}
               {monthMatrix(year, m).map((k, i) => {
                 if (!k) return <span key={i} />;
                 const hs = hol.byDay.get(k) ?? [];
@@ -141,13 +149,13 @@ function pillsFor(day: DayKey, data: CalData | undefined, hols: Holiday[], openT
     }
   }
   for (const x of data?.extras ?? []) {
-    if (x.day === day) out.push({ id: x.id, label: x.label, cls: `extra ${x.kind}`, sort: 2, onClick: x.href ? () => { window.location.assign(`${import.meta.env.BASE_URL}${x.href}`); } : undefined });
+    if (x.day === day) out.push({ id: x.id, label: x.label, cls: x.kind === 'ext' ? 'ext' : `extra ${x.kind}`, sort: 2, onClick: x.href ? () => { window.location.assign(`${import.meta.env.BASE_URL}${x.href}`); } : undefined });
   }
   for (const p of data?.posts ?? []) {
     if (p.scheduled_at && dayKeyOf(p.scheduled_at) === day)
       out.push({ id: p.id, label: `${hhmm(minutesOf(p.scheduled_at))} ✦ ${p.title}`, cls: `post${p.status === 'published' ? ' done' : ''}`, sort: minutesOf(p.scheduled_at), onClick: openPost ? () => openPost(p) : undefined });
   }
-  return out.sort((a, b) => a.sort - b.sort);
+  return out.filter((p) => calShows(p.cls.split(' ')[0])).sort((a, b) => a.sort - b.sort);
 }
 
 // ── Ay ─────────────────────────────────────────────────
@@ -164,7 +172,7 @@ function MonthView({ d }: { d: DayKey }) {
     <section className="glass panel">
       <div className="panel-head"><Legend /></div>
       <div className="month-grid">
-        {WEEKDAYS_SHORT.map((w) => <div key={w} className="wd">{w}</div>)}
+        {weekHead(WEEKDAYS_SHORT).map((w, i) => <div key={i} className="wd">{w}</div>)}
         {cells.map((_, i) => {
           const k = addDays(first, i);
           const out = k < startOfMonth(d) || k > endOfMonth(d);
@@ -201,8 +209,8 @@ export function useGridHandlers() {
 
 export function gridItems(data?: CalData): GridItem[] {
   return [
-    ...(data?.tasks ?? []).filter((t) => t.starts_at && t.status !== 'cancelled').map((rec) => ({ kind: 'task' as const, rec })),
-    ...(data?.events ?? []).map((rec) => ({ kind: 'event' as const, rec })),
+    ...(calShows('task') ? data?.tasks ?? [] : []).filter((t) => t.starts_at && t.status !== 'cancelled').map((rec) => ({ kind: 'task' as const, rec })),
+    ...(calShows('event') ? data?.events ?? [] : []).map((rec) => ({ kind: 'event' as const, rec })),
   ];
 }
 
@@ -216,7 +224,7 @@ function WeekView({ d }: { d: DayKey }) {
   const allDay = new Map(days.map((k) => [k, [
     ...(data.data?.events ?? []).filter((e) => e.all_day && dayKeyOf(e.starts_at) <= k && dayKeyOf(e.ends_at) >= k).map((e) => ({ label: e.title, cls: 'event', onClick: () => openEvent(e) })),
     ...(data.data?.tasks ?? []).filter((t) => !t.starts_at && t.due_date === k && t.status !== 'cancelled').map((t) => ({ label: t.title, cls: `task${t.status === 'done' ? ' done' : ''}`, onClick: () => openTask(t) })),
-    ...(data.data?.extras ?? []).filter((x) => x.day === k).map((x) => ({ label: x.label, cls: `extra ${x.kind}`, onClick: x.href ? () => { window.location.assign(`${import.meta.env.BASE_URL}${x.href}`); } : (() => {}) })),
+    ...(data.data?.extras ?? []).filter((x) => x.day === k && calShows(x.kind === 'ext' ? 'ext' : 'extra')).map((x) => ({ label: x.label, cls: x.kind === 'ext' ? 'ext' : `extra ${x.kind}`, onClick: x.href ? () => { window.location.assign(`${import.meta.env.BASE_URL}${x.href}`); } : (() => {}) })),
     ...(data.data?.posts ?? []).filter((p) => p.scheduled_at && dayKeyOf(p.scheduled_at) === k).map((p) => ({ label: `${hhmm(minutesOf(p.scheduled_at!))} ✦ ${p.title}`, cls: `post${p.status === 'published' ? ' done' : ''}`, onClick: () => openPost(p) })),
   ]]));
   return (

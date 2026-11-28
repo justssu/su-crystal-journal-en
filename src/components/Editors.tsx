@@ -1,9 +1,12 @@
 // Task ve etkinlik düzenleyicileri. Her sayfa aynı formu kullanır, aynı kaydı düzenler.
+import { RuleBuilder } from './RuleBuilder';
 import { createContext, useContext, useState, type FormEvent, type ReactNode } from 'react';
 import { useProjects, useSaveEvent, useSaveTask, useSoftDelete, useCompleteTask, useTasks } from '../lib/data';
 import { dayKeyOf, hhmm, minutesOf, parseHHMM, toInstant, todayKey, type DayKey } from '../lib/dates';
 import { REMINDER_OPTIONS, EVENT_KIND_LABEL, PRIORITY_LABEL, RRULE_LABEL, STATUS_LABEL, TASK_CATEGORIES, type CalEvent, type EventKind, type Priority, type Task, type TaskStatus } from '../lib/types';
 import { ConfirmButton, Dialog, Field, useToast } from './ui';
+import { RecordMenu } from './RecordMenu';
+import { TagPicker } from './TagPicker';
 import { getPref } from '../lib/prefs';
 import { PostEditor } from './PostEditor';
 import type { SocialPost } from '../lib/types';
@@ -75,6 +78,7 @@ function TaskEditor({ draft, onClose }: { draft: TaskDraft; onClose: () => void 
       <form onSubmit={submit} className="task-form" style={{ display: 'grid', gap: 12 }}>
         <Field label="Title"><input id="t-title" className="input" value={f.title} onChange={set('title')} placeholder="e.g. Prepare artwork for SU'RÉAL CITY" /></Field>
         <Field label="Description"><textarea id="t-desc" className="textarea" value={f.description} onChange={set('description')} /></Field>
+        {draft.id && <div className="field"><span>Tags</span><TagPicker type="task" id={draft.id} /></div>}
         <div className="grid-3">
           <Field label="Date"><input id="t-day" type="date" className="input" value={f.day} onChange={set('day')} /></Field>
           <Field label="Start"><input id="t-start" type="time" step={900} className="input" value={f.start} onChange={set('start')} /></Field>
@@ -86,10 +90,11 @@ function TaskEditor({ draft, onClose }: { draft: TaskDraft; onClose: () => void 
           <Field label="Project"><select id="t-proj" className="select" value={f.project_id} onChange={set('project_id')}><option value="">No project</option>{projects.data?.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></Field>
         </div>
         <div className="grid-3">
-          <Field label="Repeat"><select id="t-rr" className="select" value={f.rrule} onChange={set('rrule')}>{Object.entries(RRULE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+          <Field label="Repeat"><select id="t-rr" className="select" value={f.rrule in RRULE_LABEL ? f.rrule : 'custom'} onChange={(e) => setF((s) => ({ ...s, rrule: e.target.value === 'custom' ? 'FREQ=WEEKLY;BYDAY=MO' : e.target.value }))}>{Object.entries(RRULE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="custom">Custom…</option></select></Field>
           <Field label="Reminder"><select id="t-rem" className="select" value={f.reminder} onChange={set('reminder')}>{REMINDERS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
           <Field label="Status"><select id="t-st" className="select" value={f.status} onChange={set('status')}>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
         </div>
+        {f.rrule && !(f.rrule in RRULE_LABEL) && <RuleBuilder value={f.rrule} start={f.day} onChange={(rrule) => setF((s) => ({ ...s, rrule }))} />}
         {f.project_id && <Field label="Parent task (if this is a subtask)"><select id="t-parent" className="select" value={f.parent_task_id} onChange={set('parent_task_id')}><option value="">No parent task</option>{(allTasks.data ?? []).filter((t) => t.project_id === f.project_id && t.id !== draft.id && !t.parent_task_id && t.status !== 'cancelled').map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>}
         {draft.id && !f.parent_task_id && (
           <div className="card" style={{ display: 'grid', gap: 6 }}>
@@ -109,6 +114,7 @@ function TaskEditor({ draft, onClose }: { draft: TaskDraft; onClose: () => void 
         {err && <div className="error">{err}</div>}
         <div className="foot">
           <div className="row">
+            {draft.id && <RecordMenu kind="task" id={draft.id} title={f.title || 'Task'} variant="btn" after={(e) => { if (e.type === 'duplicated') onClose(); }} />}
             {draft.id && <ConfirmButton label="Delete" confirmText="Move this task to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Task deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}
             {draft.id && draft.status !== 'done' && <button type="button" className="btn btn-teal" onClick={async () => { try { await complete.mutateAsync({ id: draft.id!, done: true }); toast.ok('Completed'); onClose(); } catch (x) { toast.fail(x); } }}>Complete</button>}
           </div>
@@ -172,7 +178,7 @@ function EventEditor({ draft, onClose }: { draft: EventDraft; onClose: () => voi
         <Field label="Notes"><textarea id="e-desc" className="textarea" value={f.description} onChange={set('description')} /></Field>
         {err && <div className="error">{err}</div>}
         <div className="foot">
-          <div>{draft.id && <ConfirmButton label="Delete" confirmText="Move this event to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Event deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}</div>
+          <div className="row">{draft.id && <RecordMenu kind="event" id={draft.id} title={f.title || 'Event'} variant="btn" after={(e) => { if (e.type === 'duplicated') onClose(); }} />}{draft.id && <ConfirmButton label="Delete" confirmText="Move this event to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Event deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}</div>
           <div className="row">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
             <button className="btn btn-primary" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>

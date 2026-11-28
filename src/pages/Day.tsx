@@ -1,16 +1,23 @@
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent as RPE } from 'react';
+import React, { useEffect, useRef, useState, type DragEvent, type PointerEvent as RPE } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Plus, Link2, FileText, Music, Film, StickyNote, Trash2, Maximize2, Upload, ExternalLink, CalendarCheck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutTemplate, Plus, Link2, FileText, Music, Film, StickyNote, Trash2, Maximize2, Upload, ExternalLink, CalendarCheck, MapPin } from 'lucide-react';
 import { PageHead } from '../components/Shell';
 import { useEditors } from '../components/Editors';
 import { TimeGrid, movedTimes } from '../components/TimeGrid';
 import { TaskRow } from '../components/TaskRow';
-import { ConfirmButton, Empty, Field, formatBytes, useToast } from '../components/ui';
+import { ConfirmButton, Field, formatBytes, useToast } from '../components/ui';
+import { RecordMenu } from '../components/RecordMenu';
+import { TemplatePicker } from '../components/TemplateUI';
+import { applyJournal, useTemplatesFor, type PageSnap, type Template } from '../lib/templates';
 import { MediaSources } from '../components/Media';
 import { gridItems, useGridHandlers } from './Calendar';
-import { ensureJournalDay, linkFile, uploadFile, useCalendarRange, useFiles, useHolidays, useJournal, useOverdue, useSignedUrl, useSoftDelete } from '../lib/data';
-import { addDays, formatLong, isValidKey, todayKey, type DayKey } from '../lib/dates';
+import { enrichJournalDay, locateCity } from '../lib/data';
+import { getPref, setPref } from '../lib/prefs';
+import { ensureJournalDay, ensureJournalPage, linkFile, pageHref, uploadFile, useAllPages, useCalendarRange, useFiles, useHolidays, useJournal, useJournalPage, useOverdue, usePostsRange, useProjects, useSignedUrl, useSoftDelete } from '../lib/data';
+import { EditableItem, Sortable, useEditMode, useLayout } from '../lib/layout';
+import { BlockEditor } from '../components/editor/BlockEditor';
+import { addDays, dayKeyOf, formatLong, isValidKey, todayKey, type DayKey } from '../lib/dates';
 import { supabase } from '../lib/supabase';
 import { countryName, flag } from '../lib/countries';
 import { PLATFORM_LABEL, POST_STATUS_LABEL, type BlockKind, type FileRec, type JournalBlock } from '../lib/types';
@@ -20,6 +27,60 @@ export default function DayPage() {
   const { date } = useParams();
   if (!isValidKey(date)) return <Navigate to={`/day/${todayKey()}`} replace />;
   return <DayInner day={date} key={date} />;
+}
+
+const DAY_SECTIONS: [string, string][] = [['plan', 'Hourly plan'], ['goal', 'Daily goal'], ['mood', 'Mood'], ['pending', 'Pending tasks'], ['untimed', 'Untimed tasks'], ['posts', 'Social media posts'], ['journal', 'Journal'], ['fromday', 'From this day']];
+const MOODS: [string, string][] = [['radiant', '🤩'], ['happy', '😊'], ['calm', '😌'], ['tired', '😴'], ['sad', '😢'], ['anxious', '😟'], ['angry', '😤'], ['inspired', '✨']];
+export const MOOD_LABEL: Record<string, string> = { radiant: 'Radiant', happy: 'Happy', calm: 'Calm', tired: 'Tired', sad: 'Sad', anxious: 'Anxious', angry: 'Angry', inspired: 'Inspired' };
+
+/** Ruh hali: tek dokunuşla seç (journal_days.mood). */
+function MoodPanel({ day, title }: { day: DayKey; title: string }) {
+  const j = useJournal(day);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const cur = j.data?.day?.mood ?? null;
+  const jd = j.data?.day;
+  const [auto, setAuto] = useState(() => getPref('autoPlace', '0') === '1');
+  useEffect(() => { if (jd && !jd.weather && day === todayKey()) void enrichJournalDay(jd); }, [jd?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function addPlace() {
+    setPref('autoPlace', '1'); setAuto(true);
+    try { const city = await locateCity(); if (!city) return; const d = await ensureJournalDay(day); await supabase.from('journal_days').update({ place: city }).eq('id', d.id); qc.invalidateQueries({ queryKey: ['journal'] }); toast.ok(`📍 ${city}`); }
+    catch { toast.fail(new Error('Location permission was not given')); }
+  }
+  async function set(m: string) {
+    try { const jd = await ensureJournalDay(day); const { error } = await supabase.from('journal_days').update({ mood: cur === m ? null : m }).eq('id', jd.id); if (error) throw error; qc.invalidateQueries({ queryKey: ['journal'] }); } catch (x) { toast.fail(x); }
+  }
+  return (
+    <section className="glass panel">
+      <div className="panel-head"><h2>{title}</h2>{cur && <span className="small muted">{MOOD_LABEL[cur] ?? cur}</span>}</div>
+      {(jd?.weather || jd?.place || (!auto && day === todayKey())) && (
+        <div className="row small muted day-meta">
+          {jd?.weather && <span className="chip">{jd.weather.label === 'Clear' ? '☀' : jd.weather.label === 'Rainy' ? '🌧' : jd.weather.label === 'Snowy' ? '❄' : '☁'} {jd.weather.temp}° {jd.weather.label}{jd.weather.city ? ` · ${jd.weather.city}` : ''}</span>}
+          {jd?.place && <span className="chip"><MapPin size={12} />{jd.place}</span>}
+          {!auto && day === todayKey() && !jd?.place && <button type="button" className="btn btn-ghost btn-sm" onClick={addPlace}><MapPin size={13} />Add my location</button>}
+        </div>
+      )}
+      <div className="moods" role="radiogroup" aria-label={title}>
+        {MOODS.map(([k, e]) => <button key={k} type="button" role="radio" aria-checked={cur === k} className={`mood${cur === k ? ' on' : ''}`} title={MOOD_LABEL[k]} aria-label={MOOD_LABEL[k]} onClick={() => set(k)}>{e}</button>)}
+      </div>
+    </section>
+  );
+}
+
+/** "Bu günden": o gün uygulamaya yüklenen görseller ve yayınlanan gönderiler. */
+function FromThisDay({ day, title }: { day: DayKey; title: string }) {
+  const files = useFiles();
+  const posts = usePostsRange(day, day);
+  const imgs = (files.data ?? []).filter((f) => f.mime.startsWith('image/') && dayKeyOf(f.created_at) === day).slice(0, 12);
+  const pub = (posts.data ?? []).filter((p) => p.status === 'published');
+  if (!imgs.length && !pub.length) return null;
+  return (
+    <section className="glass panel">
+      <div className="panel-head"><h2>{title}</h2><span className="count">{imgs.length + pub.length}</span></div>
+      {imgs.length > 0 && <div className="fromday-grid">{imgs.map((f) => <Link key={f.id} to="/files" className="fromday-img"><Thumb file={f} /></Link>)}</div>}
+      {pub.length > 0 && <div className="task-list" style={{ marginTop: 8 }}>{pub.map((p) => <div key={p.id} className="task-row"><div className="t"><b>✦ {p.title}</b><div className="meta"><span>Published</span>{p.post_targets?.map((t) => <span key={t.id}>{PLATFORM_LABEL[t.platform]}</span>)}</div></div></div>)}</div>}
+    </section>
+  );
 }
 
 function DayInner({ day }: { day: DayKey }) {
@@ -33,6 +94,51 @@ function DayInner({ day }: { day: DayKey }) {
   const hs = hol.byDay.get(day) ?? [];
   const unscheduled = (data.data?.tasks ?? []).filter((t) => !t.starts_at && t.status !== 'cancelled');
   const allDayEvents = (data.data?.events ?? []).filter((e) => e.all_day);
+
+  const edit = useEditMode();
+  const lay = useLayout('day', DAY_SECTIONS.map(([id, label]) => ({ id, label })));
+  const T = (id: string, d: string) => lay.nameOf(id, d);
+  const sections: Record<string, React.ReactNode> = {
+    plan: (
+        <section className="glass panel">
+          <div className="panel-head"><h2>{T('plan', 'Hourly plan')}</h2><span className="small muted">08:00 – 23:00</span></div>
+          {allDayEvents.length > 0 && <div className="row" style={{ marginBottom: 10 }}>{allDayEvents.map((e) => <button type="button" key={e.id} className="pill event" style={{ fontSize: 13, padding: '4px 10px', cursor: 'pointer', border: 0 }} onClick={() => openEvent(e)}>{e.title}</button>)}</div>}
+          <TimeGrid days={[day]} items={gridItems(data.data)} onMove={onMove}
+            onOpen={(it) => (it.kind === 'task' ? openTask(it.rec) : openEvent(it.rec))}
+            onCreate={(d, s) => { const t = movedTimes(d, s, s + 60); openTask({ due_date: d, ...t }); }} />
+        </section>
+    ),
+    goal: <JournalPanel day={day} part="goal" title={T('goal', 'Daily goal')} />,
+    mood: <MoodPanel day={day} title={T('mood', 'Mood')} />,
+    pending: isToday && (overdue.data?.length ?? 0) > 0 ? (
+            <section className="glass panel">
+              <div className="panel-head"><h2>{T('pending', 'Pending tasks')}</h2><span className="count">{overdue.data!.length}</span></div>
+              <p className="small muted" style={{ marginTop: -6 }}>Unfinished tasks don’t disappear. Move them to today, postpone or cancel them.</p>
+              <div className="task-list">{overdue.data!.map((t) => <TaskRow key={t.id} task={t} overdue />)}</div>
+            </section>
+    ) : null,
+    untimed: (
+          <section className="glass panel">
+            <div className="panel-head"><h2>{T('untimed', 'Untimed tasks')}</h2><span className="count">{unscheduled.length}</span></div>
+            {unscheduled.length === 0 ? <p className="small muted">No untimed tasks for this day.</p> :
+              <div className="task-list">{unscheduled.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
+          </section>
+    ),
+    posts: (
+          <section className="glass panel">
+            <div className="panel-head"><h2>{T('posts', 'Social media posts')}</h2><button type="button" className="btn btn-glass btn-sm" onClick={() => openPost({ scheduled_at: movedTimes(day, 19 * 60, 19 * 60).starts_at })}><Plus size={13} />Content</button></div>
+            {(data.data?.posts ?? []).length === 0 ? <p className="small muted">No posts scheduled for this day.</p> : (
+              <div className="task-list">{data.data!.posts.map((p) => (
+                <div key={p.id} className="task-row" onClick={() => openPost(p)} role="button" tabIndex={0}>
+                  <div className="t"><b>{p.title}</b><div className="meta"><span className="mono">{hhmm(minutesOf(p.scheduled_at!))}</span><span>{POST_STATUS_LABEL[p.status]}</span>{p.post_targets?.map((t) => <span key={t.id}>{PLATFORM_LABEL[t.platform]}</span>)}</div></div>
+                </div>
+              ))}</div>
+            )}
+          </section>
+    ),
+    journal: <JournalPanel day={day} part="journal" title={T('journal', 'Journal')} />,
+    fromday: <FromThisDay day={day} title={T('fromday', 'From this day')} />,
+  };
 
   return (
     <>
@@ -64,41 +170,15 @@ function DayInner({ day }: { day: DayKey }) {
         </div>
       )}
 
-      <div className="day-grid">
-        <section className="glass panel">
-          <div className="panel-head"><h2>Hourly plan</h2><span className="small muted">08:00 – 23:00</span></div>
-          {allDayEvents.length > 0 && <div className="row" style={{ marginBottom: 10 }}>{allDayEvents.map((e) => <button type="button" key={e.id} className="pill event" style={{ fontSize: 13, padding: '4px 10px', cursor: 'pointer', border: 0 }} onClick={() => openEvent(e)}>{e.title}</button>)}</div>}
-          <TimeGrid days={[day]} items={gridItems(data.data)} onMove={onMove}
-            onOpen={(it) => (it.kind === 'task' ? openTask(it.rec) : openEvent(it.rec))}
-            onCreate={(d, s) => { const t = movedTimes(d, s, s + 60); openTask({ due_date: d, ...t }); }} />
-        </section>
-
-        <div style={{ display: 'grid', gap: 'var(--s5)' }}>
-          {isToday && (overdue.data?.length ?? 0) > 0 && (
-            <section className="glass panel">
-              <div className="panel-head"><h2>Pending tasks</h2><span className="count">{overdue.data!.length}</span></div>
-              <p className="small muted" style={{ marginTop: -6 }}>Unfinished tasks don’t disappear. Move them to today, postpone or cancel them.</p>
-              <div className="task-list">{overdue.data!.map((t) => <TaskRow key={t.id} task={t} overdue />)}</div>
-            </section>
-          )}
-          <section className="glass panel">
-            <div className="panel-head"><h2>Untimed tasks</h2><span className="count">{unscheduled.length}</span></div>
-            {unscheduled.length === 0 ? <p className="small muted">No untimed tasks for this day.</p> :
-              <div className="task-list">{unscheduled.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
-          </section>
-          <section className="glass panel">
-            <div className="panel-head"><h2>Social media posts</h2><button type="button" className="btn btn-glass btn-sm" onClick={() => openPost({ scheduled_at: movedTimes(day, 19 * 60, 19 * 60).starts_at })}><Plus size={13} />Content</button></div>
-            {(data.data?.posts ?? []).length === 0 ? <p className="small muted">No posts scheduled for this day.</p> : (
-              <div className="task-list">{data.data!.posts.map((p) => (
-                <div key={p.id} className="task-row" onClick={() => openPost(p)} role="button" tabIndex={0}>
-                  <div className="t"><b>{p.title}</b><div className="meta"><span className="mono">{hhmm(minutesOf(p.scheduled_at!))}</span><span>{POST_STATUS_LABEL[p.status]}</span>{p.post_targets?.map((t) => <span key={t.id}>{PLATFORM_LABEL[t.platform]}</span>)}</div></div>
-                </div>
-              ))}</div>
-            )}
-          </section>
-          <JournalPanel day={day} />
+      <Sortable ids={lay.items.map((i) => i.id)} onMove={lay.move} disabled={!edit.on}>
+        <div className="day-grid day-flow">
+          {lay.items.map((it) => {
+            const node = sections[it.id];
+            if (!node && !edit.on) return null;
+            return <EditableItem key={it.id} item={it} lay={lay} className={`day-sec day-${it.id}`}>{node ?? <section className="glass panel"><p className="small muted">{it.name} · nothing to show today</p></section>}</EditableItem>;
+          })}
         </div>
-      </div>
+      </Sortable>
     </>
   );
 }
@@ -112,16 +192,13 @@ function kindOf(mime: string): BlockKind {
   return 'document';
 }
 
-function JournalPanel({ day }: { day: DayKey }) {
+function JournalPanel({ day, part, title }: { day: DayKey; part: 'goal' | 'journal'; title: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const j = useJournal(day);
   const files = useFiles();
   const delBlock = useSoftDelete('journal_blocks');
   const [goal, setGoal] = useState('');
-  const [note, setNote] = useState('');
-  const [link, setLink] = useState({ title: '', url: '' });
-  const [adding, setAdding] = useState<'' | 'note' | 'link'>('');
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -180,17 +257,21 @@ function JournalPanel({ day }: { day: DayKey }) {
 
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files); };
 
-  return (
+  if (part === 'goal') return (
     <section className="glass panel">
-      <div className="panel-head"><h2>Journal</h2></div>
-      <Field label="Daily goal">
+      <Field label={title}>
         <input id="goal" className="goal" value={goal} onChange={(e) => setGoal(e.target.value)} onBlur={saveGoal} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} placeholder="What do you want to achieve today?" />
       </Field>
+    </section>
+  );
+  return (
+    <section className="glass panel">
+      <div className="panel-head"><h2>{title}</h2></div>
 
+      <JournalEditor day={day} />
       <div className="journal-blocks" style={{ marginTop: 16 }}>
         {images.length > 0 && <Gallery items={images} fileMap={fileMap} onResize={(b) => updateBlock(b.id, { size: b.size === 's' ? 'm' : b.size === 'm' ? 'l' : 's' })} onDelete={(b) => delBlock.mutate(b.id)} onReorder={reorder} />}
         {others.map((b) => <BlockCard key={b.id} b={b} file={b.file_id ? fileMap.get(b.file_id) : undefined} onDelete={() => delBlock.mutate(b.id)} />)}
-        {blocks.length === 0 && !j.isLoading && <Empty title="A blank page">Add a photo, voice recording, document, note or link.</Empty>}
       </div>
 
       <div className={`dropzone${over ? ' over' : ''}`} style={{ marginTop: 14 }} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
@@ -199,32 +280,41 @@ function JournalPanel({ day }: { day: DayKey }) {
         <div className="small" style={{ marginTop: 4 }}>Photo, video, audio, PDF, document · the same file isn’t uploaded twice</div>
       </div>
 
-      <div className="row" style={{ marginTop: 12 }}>
-        <button type="button" className="btn btn-glass btn-sm" onClick={() => setAdding(adding === 'note' ? '' : 'note')}><StickyNote size={14} />Note</button>
-        <button type="button" className="btn btn-glass btn-sm" onClick={() => setAdding(adding === 'link' ? '' : 'link')}><Link2 size={14} />Link card</button>
-      </div>
-      {adding === 'note' && (
-        <form style={{ display: 'grid', gap: 8, marginTop: 10 }} onSubmit={async (e) => { e.preventDefault(); if (!note.trim()) return; try { await addBlock({ kind: 'note', body: note.trim() }); setNote(''); setAdding(''); } catch (x) { toast.fail(x); } }}>
-          <textarea id="j-note" className="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What’s on your mind today…" />
-          <div className="row"><button className="btn btn-primary btn-sm">Add note</button></div>
-        </form>
-      )}
-      {adding === 'link' && (
-        <form style={{ display: 'grid', gap: 8, marginTop: 10 }} onSubmit={async (e) => {
-          e.preventDefault();
-          let url = link.url.trim(); if (!url) return;
-          if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-          try { new URL(url); } catch { return toast.fail(new Error('Enter a valid web address.')); }
-          try { await addBlock({ kind: 'link', url, title: link.title.trim() || new URL(url).hostname }); setLink({ title: '', url: '' }); setAdding(''); } catch (x) { toast.fail(x); }
-        }}>
-          <div className="grid-2">
-            <Field label="Ad"><input id="j-ltitle" className="input" value={link.title} onChange={(e) => setLink((s) => ({ ...s, title: e.target.value }))} placeholder="e.g. Istanbul Art Fair" /></Field>
-            <Field label="Address"><input id="j-lurl" className="input" value={link.url} onChange={(e) => setLink((s) => ({ ...s, url: e.target.value }))} placeholder="https://…" /></Field>
-          </div>
-          <div className="row"><button className="btn btn-primary btn-sm">Add card</button></div>
-        </form>
-      )}
     </section>
+  );
+}
+
+/** Günlük yazısı: o güne ait sayfa, ortak blok editörüyle. Eski journal_blocks kayıtları aşağıda kart olarak kalır. */
+function JournalEditor({ day }: { day: DayKey }) {
+  const page = useJournalPage(day);
+  const pages = useAllPages();
+  const projects = useProjects();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [fresh, setFresh] = useState(false);
+  const tpls = useTemplatesFor('journal', ['page']);
+  const [pick, setPick] = useState(false);
+  async function start(t?: Template | null) {
+    try {
+      // şablon seçilmediyse varsayılan şablon (varsa) uygulanır
+      const use = t === undefined ? tpls.all.find((x) => x.id === tpls.defId) : t;
+      if (use) await applyJournal(use.content as PageSnap, day, formatLong(day)); else await ensureJournalPage(day, formatLong(day));
+      setFresh(true); qc.invalidateQueries({ queryKey: ['pages'] }); qc.invalidateQueries({ queryKey: ['blocks'] });
+    } catch (x) { toast.fail(x); }
+  }
+  const open = (id: string | null) => id && nav(pageHref(pages.data?.find((x) => x.id === id), projects.data));
+  return (
+    <div className="journal-editor">
+      {page.data && <div className="row journal-acts"><RecordMenu kind="page" id={page.data.id} title={formatLong(day)} icon="📔" href={`/day/${day}`} /></div>}
+      {page.data ? <BlockEditor key={page.data.id} pageId={page.data.id} projectId={null} pages={pages.data ?? []} onOpenPage={open} autoStart={fresh} />
+        : !page.isLoading && (
+          <div className="journal-start">
+            <button type="button" className="block-empty" onClick={() => void start()}><StickyNote size={14} /> What’s on your mind today… click to start writing (type “/” for blocks)</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPick(true)}><LayoutTemplate size={13} />Start from a template</button>
+          </div>)}
+      {pick && <TemplatePicker kind="journal" extra={['page']} title="Start today from a template" blankLabel="Blank page" offerDefault onClose={() => setPick(false)} onBlank={() => start(null)} onPick={(t) => start(t)} />}
+    </div>
   );
 }
 

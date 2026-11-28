@@ -1,8 +1,12 @@
 // Exhibitions & Opportunities: başvuru hattı, duyurudan otomatik kayıt, hazırlık planı ve hatırlatıcılar.
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
+import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Bell, CalendarClock, CheckCircle2, ExternalLink, FileText, Link2, Plus, Sparkles, Upload, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bell, LayoutTemplate, BriefcaseBusiness, CalendarClock, CheckCircle2, Copy, ExternalLink, FileDown, FileText, Link2, Plus, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
+import { copyText, kitName, useKit, type KitItem } from '../lib/kit';
+import { TagPicker } from '../components/TagPicker';
 import { PageHead } from '../components/Shell';
 import { TaskRow } from '../components/TaskRow';
 import { useEditors } from '../components/Editors';
@@ -10,6 +14,9 @@ import { ConfirmButton, Dialog, Empty, Field, useToast } from '../components/ui'
 import { MediaSources } from '../components/Media';
 import { linkFile, uploadFile, useFiles, useOppDates, useOpportunities, useProjectOpps, useProjects, useRowMutation, useSignedUrl, useTasks } from '../lib/data';
 import { supabase } from '../lib/supabase';
+import { RecordMenu } from '../components/RecordMenu';
+import { TemplatePicker } from '../components/TemplateUI';
+import { applyOppTasks, type OppSnap } from '../lib/templates';
 import { addDays, daysBetween, formatLong, formatRelative, formatShort, todayKey } from '../lib/dates';
 import { CONFIRMED_OPP, OPP_DATE_LABEL, OPP_KIND_LABEL, OPP_STATUS_COLOR, OPP_STATUS_LABEL, type FileRec, type OppDate, type OppDateKind, type OppKind, type OppStatus, type Opportunity, type RequiredDoc } from '../lib/types';
 
@@ -25,15 +32,25 @@ export default function OpportunitiesPage() {
 }
 
 function OpportunityList() {
+  const [dbOn, toggleDb] = useDbMode('opportunities');
   const opps = useOpportunities();
   const dates = useOppDates();
   const nav = useNavigate();
   const [intake, setIntake] = useState(false);
-  const [view, setView] = useState<'pipe' | 'list'>('pipe');
+  const lp = useListPrefs<'pipe' | 'list'>('opportunities', 'date', 'pipe');
+  const view = lp.view, setView = lp.setView;
+  const reorder = useReorder('opportunities', [['opps']]);
   const [kind, setKind] = useState('');
   const today = todayKey();
-  const list = (opps.data ?? []).filter((o) => !kind || o.kind === kind);
   const deadline = (o: Opportunity) => dates.data?.find((d) => d.opportunity_id === o.id && d.kind === 'deadline');
+  const list = sortList((opps.data ?? []).filter((o) => !kind || o.kind === kind), lp.mode, { date: (o) => deadline(o)?.day ?? o.created_at, name: (o) => o.title });
+  const cols = [...PIPE, ...(Object.keys(OPP_STATUS_LABEL) as typeof PIPE).filter((k) => !PIPE.includes(k))];
+  const manual = lp.mode === 'manual';
+  const dragCards = (l: Opportunity[]) => (
+    <DragList ids={l.map((o) => o.id)} enabled={manual} onMove={(a, b) => reorder(l.map((o) => o.id), a, b)}>
+      {l.map((o) => <DragRow key={o.id} id={o.id} enabled={manual} className="card-drag"><Card o={o} /></DragRow>)}
+    </DragList>
+  );
   const soon = (dates.data ?? []).filter((d) => d.day >= today && d.day <= addDays(today, 30) && list.some((o) => o.id === d.opportunity_id)).slice(0, 8);
 
   const Card = ({ o }: { o: Opportunity }) => {
@@ -52,9 +69,10 @@ function OpportunityList() {
     );
   };
 
+  if (dbOn) return <DbPage title="Exhibitions & Opportunities" entity="opportunity" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Exhibitions & Opportunities">
+      <PageHead title="Exhibitions & Opportunities"><DbToggle on={false} toggle={toggleDb} />
         <div className="seg"><button type="button" className={view === 'pipe' ? 'on' : ''} onClick={() => setView('pipe')}>Application pipeline</button><button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>List</button></div>
         <button type="button" className="btn btn-glass" onClick={() => setIntake(true)}><Plus size={15} />Add manually</button>
         <button type="button" className="btn btn-primary" onClick={() => setIntake(true)}><Wand2 size={15} />Add from announcement</button>
@@ -69,21 +87,22 @@ function OpportunityList() {
         </section>
       )}
       <div className="row">
+        <SortPicker id="osort" mode={lp.mode} onChange={lp.setMode} options={['manual', 'date', 'name']} />
         <select id="ok-kind" className="select" style={{ width: 'auto' }} value={kind} onChange={(e) => setKind(e.target.value)}><option value="">All types</option>{Object.entries(OPP_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <span className="small muted">Dashed cards are potential opportunities; solid ones are confirmed exhibitions.</span>
       </div>
       {!opps.isLoading && list.length === 0 && <section className="glass panel"><Empty title="No opportunities yet">Paste an open call text, upload a PDF or give a link; dates, requirements and preparation tasks are extracted automatically.</Empty></section>}
       {view === 'pipe' && list.length > 0 && (
         <div className="pipe">
-          {PIPE.filter((s) => list.some((o) => o.status === s) || ['to_review', 'potential', 'preparing', 'submitted', 'awaiting', 'accepted'].includes(s)).map((s) => (
+          {cols.filter((s) => list.some((o) => o.status === s) || ['to_review', 'potential', 'preparing', 'submitted', 'awaiting', 'accepted'].includes(s)).map((s) => (
             <div key={s} className="pipe-col">
               <div className="kcol-head"><i className="dot" style={{ background: OPP_STATUS_COLOR[s] }} /><b className="small">{OPP_STATUS_LABEL[s]}</b><span className="count">{list.filter((o) => o.status === s).length}</span></div>
-              {list.filter((o) => o.status === s).map((o) => <Card key={o.id} o={o} />)}
+              {dragCards(list.filter((o) => o.status === s))}
             </div>
           ))}
         </div>
       )}
-      {view === 'list' && <div className="cards">{list.map((o) => <Card key={o.id} o={o} />)}</div>}
+      {view === 'list' && <div className="cards">{dragCards(list)}</div>}
       {intake && <IntakeDialog onClose={() => setIntake(false)} onCreated={(newId) => nav(`/opportunities/${newId}`)} />}
     </>
   );
@@ -115,6 +134,8 @@ function IntakeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [ex, setEx] = useState<Extracted | null>(null);
   const [src, setSrc] = useState<{ text: string | null; url: string | null }>({ text: null, url: null });
   const [makeTasks, setMakeTasks] = useState(true);
+  const [tplPick, setTplPick] = useState(false);
+  const [tplTasks, setTplTasks] = useState<OppSnap | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   async function analyze() {
@@ -161,6 +182,7 @@ function IntakeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
           due_date: dl ? clampDue(addDays(dl.date, -Math.max(0, t.days_before_deadline))) : null, source: 'ai' }));
         const { error: e3 } = await supabase.from('tasks').insert(rows); if (e3) throw e3;
       }
+      if (tplTasks?.tasks?.length) await applyOppTasks(o.id, tplTasks, dl?.date ?? null);
       ['opps', 'tasks', 'cal', 'year'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       toast.ok('Opportunity created; dates added to the calendar, reminders queued');
       onClose(); onCreated(o.id);
@@ -170,6 +192,8 @@ function IntakeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const set = <K extends keyof Extracted>(k: K, v: Extracted[K]) => setEx((s) => (s ? { ...s, [k]: v } : s));
   return (
     <Dialog title={ex ? 'Review and save' : 'New opportunity'} onClose={onClose} wide>
+      {tplPick && <TemplatePicker kind="opportunity" title="Start from a template" blankLabel="Empty form" onClose={() => setTplPick(false)} onBlank={() => setEx({ ...EMPTY })}
+        onPick={(t) => { const c = t.content as OppSnap; setTplTasks(c); setEx({ ...EMPTY, title: '', kind: (c.kind as OppKind) ?? 'open_call', requirements: c.requirements ?? null, artwork_requirements: c.artwork_requirements ?? null, fee_note: c.fee_note ?? null, required_documents: c.required_docs ?? [] } as Extracted); }} />}
       {!ex ? (
         <div style={{ display: 'grid', gap: 12 }}>
           <div className="seg">{([['text', 'Paste text'], ['pdf', 'Upload PDF'], ['url', 'Link'], ['manual', 'Enter manually']] as const).map(([k, l]) => <button type="button" key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>)}</div>
@@ -180,6 +204,7 @@ function IntakeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
           {err && <div className="error">{err}</div>}
           <div className="foot"><span /><div className="row">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+            {mode === 'manual' && <button type="button" className="btn btn-glass" onClick={() => setTplPick(true)}><LayoutTemplate size={15} />From a template</button>}
             {mode === 'manual' ? <button type="button" className="btn btn-primary" onClick={() => setEx({ ...EMPTY })}>Continue</button>
               : <button type="button" className="btn btn-primary" disabled={busy} onClick={analyze}><Sparkles size={15} />{busy ? 'Analyzing…' : 'Analyze'}</button>}
           </div></div>
@@ -307,10 +332,12 @@ function OpportunityDetail({ id }: { id: string }) {
     <>
       <PageHead title={o.title}>
         <Link className="btn btn-glass btn-sm" to="/opportunities"><ArrowLeft size={14} />All opportunities</Link>
-        <select id="od-status" className="select" style={{ width: 'auto', borderColor: OPP_STATUS_COLOR[o.status], fontWeight: 600 }} value={o.status} onChange={(e) => upd({ status: e.target.value as OppStatus })}>
+        <RecordMenu kind="opportunity" id={o.id} title={o.title} icon="📣" href={`/opportunities/${o.id}`} />
+ <select id="od-status" className="select" style={{ width: 'auto', borderColor: OPP_STATUS_COLOR[o.status], fontWeight: 600 }} value={o.status} onChange={(e) => upd({ status: e.target.value as OppStatus })}>
           {PIPE.map((s) => <option key={s} value={s}>{OPP_STATUS_LABEL[s]}</option>)}
         </select>
       </PageHead>
+      <TagPicker type="opportunity" id={o.id} />
       {o.extraction && Array.isArray((o.extraction as { warnings?: string[] }).warnings) && (o.extraction as { warnings: string[] }).warnings.length > 0 && (
         <div className="warn-box"><b className="row" style={{ gap: 6 }}><AlertTriangle size={15} />The announcement has unclear information</b><ul>{(o.extraction as { warnings: string[] }).warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>
       )}
@@ -351,13 +378,15 @@ function OpportunityDetail({ id }: { id: string }) {
             {docs.map((d, i) => (
               <div key={i} className="task-row" style={{ cursor: 'default', alignItems: 'center' }}>
                 <button type="button" className={`check${d.done ? ' on' : ''}`} onClick={() => upd({ required_docs: docs.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })} aria-label="Ready">{d.done && <CheckCircle2 size={14} />}</button>
-                <div className="t"><b style={{ textDecoration: d.done ? 'line-through' : undefined }}>{d.label}</b>{d.file_id && <span className="small muted"> · {files.data?.find((f) => f.id === d.file_id)?.title}</span>}</div>
+                <div className="t"><b style={{ textDecoration: d.done ? 'line-through' : undefined }}>{d.label}</b>{d.file_id && <span className="small muted"> · {files.data?.find((f) => f.id === d.file_id)?.title}</span>}
+                  {d.kit_id && <KitDocChip id={d.kit_id} onUnlink={() => upd({ required_docs: docs.map((x, j) => (j === i ? { ...x, kit_id: null } : x)) })} />}</div>
                 <MediaSources id={`od-doc-${i}`} size="xs" multiple={false} onFiles={(f) => attachDoc(f, i)} onPicked={(f) => attachDoc(f, i)} />
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => upd({ required_docs: docs.filter((_, j) => j !== i) })}>Remove</button>
+                <KitLinkButton label={d.label} onPick={(kid) => upd({ required_docs: docs.map((x, j) => (j === i ? { ...x, kit_id: kid, done: true } : x)) })} />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => upd({ required_docs: docs.filter((_, j) => j !== i) })}><Trash2 size={13} />Remove</button>
               </div>
             ))}
             <form className="row" style={{ marginTop: 8 }} onSubmit={(e: FormEvent) => { e.preventDefault(); const inp = ((e.currentTarget as HTMLFormElement).elements.namedItem('nd') as HTMLInputElement); if (!inp.value.trim()) return; upd({ required_docs: [...docs, { label: inp.value.trim(), done: false } as RequiredDoc] }); inp.value = ''; }}>
-              <input id="od-newdoc" name="nd" className="input" style={{ flex: 1, width: 'auto' }} placeholder="Add document (e.g. Artist statement)" /><button className="btn btn-glass btn-sm">Add</button>
+              <input id="od-newdoc" name="nd" className="input" style={{ flex: 1, width: 'auto' }} placeholder="Add document (e.g. Artist statement)" /><button className="btn btn-glass btn-sm"><Plus size={13} />Add</button>
             </form>
           </section>
         </div>
@@ -440,5 +469,44 @@ function DetailsForm({ o, onSave }: { o: Opportunity; onSave: (r: Partial<Opport
       <Field label="Personal notes"><textarea id="df-notes" className="textarea" value={f.notes} onChange={s('notes')} /></Field>
       <span className="small muted">Saved automatically when you leave the field.</span>
     </section>
+  );
+}
+
+// ── Başvuru kiti bağlantısı ─────────────────────────────
+function KitLinkButton({ label, onPick }: { label: string; onPick: (id: string) => void }) {
+  const kit = useKit();
+  const [open, setOpen] = useState(false);
+  const l = label.toLocaleLowerCase('en');
+  const guess: KitItem['kind'] | null = /cv|resume|özgeçmiş/.test(l) ? 'cv' : /statement|beyan/.test(l) ? 'statement' : /bio/.test(l) ? 'bio' : null;
+  const items = (kit.data ?? []).filter((k) => k.body.trim()).sort((a, b) => Number(b.kind === guess) - Number(a.kind === guess));
+  return (
+    <>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)} title="Link a text from the Application Kit"><BriefcaseBusiness size={13} />Kit</button>
+      {open && (
+        <Dialog title={`Link from Application Kit · ${label}`} onClose={() => setOpen(false)}>
+          {items.length === 0 ? <p className="small muted">The kit is empty. <Link to="/kit">Write your bio, CV and statement</Link> first.</p> : (
+            <div className="task-list">{items.map((k) => (
+              <button type="button" key={k.id} className="task-row" style={{ textAlign: 'left', border: '1px solid var(--glass-edge)' }} onClick={() => { onPick(k.id); setOpen(false); }}>
+                <div className="t"><b>{kitName(k)}{k.kind === guess ? ' ✦' : ''}</b><div className="meta">{k.body.slice(0, 90)}…</div></div>
+              </button>
+            ))}</div>
+          )}
+        </Dialog>
+      )}
+    </>
+  );
+}
+function KitDocChip({ id, onUnlink }: { id: string; onUnlink: () => void }) {
+  const kit = useKit();
+  const toast = useToast();
+  const k = kit.data?.find((x) => x.id === id);
+  if (!k) return null;
+  return (
+    <span className="kit-chip">
+      <BriefcaseBusiness size={12} />{kitName(k)}
+      <button type="button" onClick={() => copyText(k.body).then(() => toast.ok('Copied ✦'), (x) => toast.fail(x))} aria-label="Copy text" title="Copy"><Copy size={12} /></button>
+      <Link to={`/print/kit/${k.id}`} aria-label="PDF" title="PDF"><FileDown size={12} /></Link>
+      <button type="button" onClick={onUnlink} aria-label="Unlink" title="Unlink"><X size={12} /></button>
+    </span>
   );
 }

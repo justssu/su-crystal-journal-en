@@ -1,26 +1,39 @@
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
+import { LayoutTemplate } from 'lucide-react';
+import { TemplatePicker } from '../components/TemplateUI';
+import { rowFields } from '../lib/templates';
+import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
 import { useMemo, useState, type FormEvent } from 'react';
-import { Plus, Mail, Globe, Phone, CalendarClock } from 'lucide-react';
+import { Plus, Mail, Globe, Phone, CalendarClock, Pencil } from 'lucide-react';
 import { PageHead } from '../components/Shell';
 import { ConfirmButton, Dialog, Empty, Field, useToast } from '../components/ui';
+import { RecordMenu } from '../components/RecordMenu';
+import { TagPicker } from '../components/TagPicker';
 import { useContacts, useInteractions, useProjectContacts, useProjects, useRowMutation, useSaveContact, useSaveInteraction, useSaveTask, useSoftDelete } from '../lib/data';
 import { dayKeyOf, formatRelative, formatShort, hhmm, minutesOf, parseHHMM, toInstant, todayKey, addDays } from '../lib/dates';
 import { CONTACT_CATEGORY_LABEL, INTERACTION_LABEL, type Contact, type ContactCategory, type InteractionKind } from '../lib/types';
 
 export default function ContactsPage() {
+  const [dbOn, toggleDb] = useDbMode('contacts');
   const contacts = useContacts();
   const [cat, setCat] = useState('');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Partial<Contact> | null>(null);
+  const [tpl, setTpl] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const today = todayKey();
-  const list = useMemo(() => (contacts.data ?? []).filter((c) => (!cat || c.category === cat) &&
-    (!q || `${c.name} ${c.organization ?? ''} ${c.email ?? ''}`.toLocaleLowerCase('en').includes(q.toLocaleLowerCase('en')))), [contacts.data, cat, q]);
+  const lp = useListPrefs('contacts', 'name');
+  const reorder = useReorder('contacts', [['contacts']]);
+  const list = useMemo(() => sortList((contacts.data ?? []).filter((c) => (!cat || c.category === cat) &&
+    (!q || `${c.name} ${c.organization ?? ''} ${c.email ?? ''}`.toLocaleLowerCase('en').includes(q.toLocaleLowerCase('en')))), lp.mode, { date: (c) => c.last_contact_at, desc: true, name: (c) => c.name }), [contacts.data, cat, q, lp.mode]);
   const due = (contacts.data ?? []).filter((c) => c.follow_up_date && c.follow_up_date <= addDays(today, 7)).sort((a, b) => a.follow_up_date!.localeCompare(b.follow_up_date!));
   const selected = contacts.data?.find((c) => c.id === sel);
 
+  if (dbOn) return <DbPage title="Contacts" entity="contact" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="Contacts"><button type="button" className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />New contact</button></PageHead>
+      <PageHead title="Contacts"><DbToggle on={false} toggle={toggleDb} /><button type="button" className="btn btn-glass" onClick={() => setTpl(true)}><LayoutTemplate size={15} />From template</button><button type="button" className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />New contact</button></PageHead>
+      {tpl && <TemplatePicker kind="contact" title="New contact from template" blankLabel="Blank contact" onClose={() => setTpl(false)} onBlank={() => setEdit({})} onPick={(t) => setEdit(rowFields(t) as Partial<Contact>)} />}
       {due.length > 0 && (
         <section className="glass panel">
           <div className="panel-head"><h2>Follow-ups due</h2><span className="count">{due.length}</span></div>
@@ -30,6 +43,7 @@ export default function ContactsPage() {
       <div className="glass panel" style={{ padding: 14 }}>
         <div className="row">
           <input id="cq" className="input" style={{ flex: '1 1 200px', width: 'auto' }} placeholder="Search contact, organization or email…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <SortPicker id="csort" mode={lp.mode} onChange={lp.setMode} options={['manual', 'name', 'date']} />
           <div className="seg" style={{ flexWrap: 'wrap' }}>
             <button type="button" className={cat === '' ? 'on' : ''} onClick={() => setCat('')}>All</button>
             {(Object.keys(CONTACT_CATEGORY_LABEL) as ContactCategory[]).filter((k) => k !== 'other').map((k) => <button type="button" key={k} className={cat === k ? 'on' : ''} onClick={() => setCat(k)}>{CONTACT_CATEGORY_LABEL[k]}</button>)}
@@ -39,9 +53,11 @@ export default function ContactsPage() {
       <div className="day-grid">
         <section className="glass panel">
           {contacts.isLoading ? <p className="muted">Loading…</p> : list.length === 0 ? <Empty title="No contacts yet">Collectors, galleries, curators…</Empty> : (
+            <DragList ids={list.map((c) => c.id)} enabled={lp.mode === 'manual'} onMove={(a, b) => reorder(list.map((c) => c.id), a, b)}>
             <div className="task-list">
               {list.map((c) => (
-                <div key={c.id} className="task-row" onClick={() => setSel(c.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setSel(c.id)} style={sel === c.id ? { background: '#fff', boxShadow: '0 0 0 2px var(--rose-300)' } : undefined}>
+                <DragRow key={c.id} id={c.id} enabled={lp.mode === 'manual'}>
+                <div className="task-row" onClick={() => setSel(c.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setSel(c.id)} style={sel === c.id ? { background: '#fff', boxShadow: '0 0 0 2px var(--rose-300)' } : undefined}>
                   <div className="t">
                     <b>{c.name}</b>
                     <div className="meta">
@@ -52,8 +68,10 @@ export default function ContactsPage() {
                     </div>
                   </div>
                 </div>
+                </DragRow>
               ))}
             </div>
+            </DragList>
           )}
         </section>
         {selected ? <ContactDetail c={selected} onEdit={() => setEdit(selected)} /> : <section className="glass panel"><p className="muted small">Select a contact to see details.</p></section>}
@@ -74,7 +92,8 @@ function ContactDetail({ c, onEdit }: { c: Contact; onEdit: () => void }) {
   const linked = (pcs.data ?? []).filter((p) => p.contact_id === c.id);
   return (
     <section className="glass panel" style={{ display: 'grid', gap: 14 }}>
-      <div className="panel-head" style={{ marginBottom: 0 }}><div><h2>{c.name}</h2><span className="small muted">{CONTACT_CATEGORY_LABEL[c.category]}{c.organization ? ` · ${c.organization}` : ''}</span></div><button type="button" className="btn btn-glass btn-sm" onClick={onEdit}>Edit</button></div>
+      <div className="panel-head" style={{ marginBottom: 0 }}><div><h2>{c.name}</h2><span className="small muted">{CONTACT_CATEGORY_LABEL[c.category]}{c.organization ? ` · ${c.organization}` : ''}</span></div><button type="button" className="btn btn-glass btn-sm" onClick={onEdit}><Pencil size={13} />Edit</button></div>
+      <TagPicker type="contact" id={c.id} />
       <div className="row small" style={{ gap: 14 }}>
         {c.email && <span className="row" style={{ gap: 4 }}><Mail size={13} /><span style={{ userSelect: 'all' }}>{c.email}</span></span>}
         {c.phone && <span className="row" style={{ gap: 4 }}><Phone size={13} /><span style={{ userSelect: 'all' }}>{c.phone}</span></span>}
@@ -193,7 +212,7 @@ function ContactEditor({ draft, onClose, onSaved }: { draft: Partial<Contact>; o
         <Field label="Expected reply"><input id="c-exp" className="input" value={f.expected_response} onChange={set('expected_response')} placeholder="e.g. Reply about the portfolio" /></Field>
         <Field label="Notes"><textarea id="c-notes" className="textarea" value={f.notes} onChange={set('notes')} /></Field>
         <div className="foot">
-          <div>{draft.id && <ConfirmButton label="Delete" confirmText="Move this contact to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Contact deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}</div>
+          <div className="row">{draft.id && <RecordMenu kind="contact" id={draft.id} title={f.name || 'Contact'} href="/contacts" variant="btn" after={(e) => { if (e.type === 'duplicated') onClose(); }} />}{draft.id && <ConfirmButton label="Delete" confirmText="Move this contact to trash?" onConfirm={async () => { try { await del.mutateAsync(draft.id!); toast.ok('Contact deleted'); onClose(); } catch (x) { toast.fail(x); } }} />}</div>
           <div className="row"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={save.isPending}>Save</button></div>
         </div>
       </form>

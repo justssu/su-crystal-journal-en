@@ -1,6 +1,13 @@
 // Project listesi; kart tıklanınca proje çalışma alanı açılır.
+import { DbPage, DbToggle, useDbMode } from '../components/db/DbSwitch';
+import { DragList, DragRow, SortPicker, sortList, useListPrefs, useReorder } from '../lib/listSort';
+import { PRIORITY_ORDER } from '../lib/types';
 import { useState, type FormEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { LayoutTemplate, Plus } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { RecordMenu } from '../components/RecordMenu';
+import { TemplatePicker } from '../components/TemplateUI';
+import { applyProject, type ProjectSnap } from '../lib/templates';
 import { Link, useNavigate } from 'react-router-dom';
 import { Thumb } from './project/Gallery';
 import { PageHead } from '../components/Shell';
@@ -14,37 +21,49 @@ import { PRIORITY_LABEL, PROJECT_ICONS, PROJECT_STATUS_LABEL, type Priority, typ
 const COLORS = ['#E2558C', '#1FA9A6', '#F28A5C', '#9B6FE0', '#5AA9E6', '#D4A017', '#3A2131'];
 
 export default function ProjectsPage() {
+  const [dbOn, toggleDb] = useDbMode('projects');
   const projects = useProjects();
   const progress = useProgress();
   const [edit, setEdit] = useState<Partial<Project> | null>(null);
+  const [tpl, setTpl] = useState(false);
+  const qc = useQueryClient();
+  const toast = useToast();
   const nav = useNavigate();
   const files = useFiles();
   const coverOf = (p: Project) => files.data?.find((f) => f.id === p.cover_file_id);
   useEnsureCollectionProjects();
   const nfts = useNfts().data;
+  const lp = useListPrefs('projects', 'manual');
+  const reorder = useReorder('projects', [['projects']]);
+  const plist = sortList(projects.data ?? [], lp.mode, { date: (p) => p.target_date ?? p.created_at, priority: (p) => PRIORITY_ORDER[p.priority], name: (p) => p.title });
   const mosaic = (p: Project) => { const slug = p.slug.replace('koleksiyon-', ''); const l = (nfts?.items ?? []).filter((n) => n.c === slug); return [0, 1, 2, 3].map((k) => l[Math.floor((l.length / 4) * k)]?.thumb).filter(Boolean) as string[]; };
 
+  if (dbOn) return <DbPage title="My Projects" entity="project" toggle={toggleDb} />;
   return (
     <>
-      <PageHead title="My Projects">
+      <PageHead title="My Projects"><DbToggle on={false} toggle={toggleDb} />
+        <button type="button" className="btn btn-glass" onClick={() => setTpl(true)}><LayoutTemplate size={15} />From template</button>
         <button type="button" className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />New project</button>
       </PageHead>
 
       {projects.data?.length === 0 && <section className="glass panel"><Empty title="Your first project">e.g. SU'RÉAL CITY, SAVE ME, Ghost Sculpture…</Empty></section>}
+      <div className="row list-tools"><SortPicker id="psort" mode={lp.mode} onChange={lp.setMode} /></div>
+      <DragList ids={plist.map((p) => p.id)} enabled={lp.mode === 'manual'} onMove={(a, b) => reorder(plist.map((p) => p.id), a, b)}>
       <div className="cards">
-        {projects.data?.map((p) => {
+        {plist.map((p) => {
           const pr = progress.data?.get(p.id);
           return (
-            <div key={p.id} className="glass proj-card pcard" onClick={() => nav(`/projects/${p.slug}`)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && nav(`/projects/${p.slug}`)}>
+            <DragRow key={p.id} id={p.id} enabled={lp.mode === 'manual'} className="card-drag">
+            <div className="glass proj-card pcard" onClick={() => nav(`/projects/${p.slug}`)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && nav(`/projects/${p.slug}`)}>
               <div className="pcard-cover" style={{ background: `linear-gradient(120deg, ${p.color}55, #FFE3D3 60%, #DDF5F8)` }}>{isCollectionProject(p) ? <div className="pcard-mosaic">{mosaic(p).map((u) => <img key={u} src={u} alt="" loading="lazy" />)}</div> : coverOf(p) && <Thumb file={coverOf(p)!} />}<span className="pcard-icon" style={{ borderColor: `${p.color}66` }}>{p.icon ?? '✦'}</span></div>
               <div style={{ padding: '14px 18px 18px', display: 'grid', gap: 8 }}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <span className="row" style={{ gap: 8 }}><h3>{p.title}</h3></span>
-                <span className="mono" style={{ color: 'var(--rose-600)', fontSize: 18 }}>%{pr?.progress ?? 0}</span>
+                <span className="row" style={{ gap: 4 }}><span className="mono" style={{ color: 'var(--rose-600)', fontSize: 18 }}>%{pr?.progress ?? 0}</span><RecordMenu kind="project" id={p.id} title={p.title} icon={p.icon} href={`/projects/${p.slug}`} variant="icon" /></span>
               </div>
               <div className="prog"><b style={{ width: `${pr?.progress ?? 0}%`, background: `linear-gradient(90deg, ${p.color}88, ${p.color})` }} /></div>
               <div className="row small muted" style={{ gap: 10 }}>
-                <span className="chip">{PROJECT_STATUS_LABEL[p.status]}</span>{isCollectionProject(p) && <Link className="chip chip-on-soft" to={`/collections/${p.slug.replace('koleksiyon-', '')}`} onClick={(e) => e.stopPropagation()}>🖼️ Open collection</Link>}<span>{PRIORITY_LABEL[p.priority]} öncelik</span>
+                <span className="chip">{PROJECT_STATUS_LABEL[p.status]}</span>{isCollectionProject(p) && <Link className="chip chip-on-soft" to={`/collections/${p.slug.replace('koleksiyon-', '')}`} onClick={(e) => e.stopPropagation()}>🖼️ Open collection</Link>}<span>{PRIORITY_LABEL[p.priority]} priority</span>
                 <span>{pr?.done_tasks ?? 0}/{pr?.total_tasks ?? 0} tasks{pr?.is_manual ? ' · manually entered progress' : ''}</span>
                 {p.target_date && <span>Goal: {formatRelative(p.target_date)}</span>}
               </div>
@@ -52,10 +71,14 @@ export default function ProjectsPage() {
               {(pr?.overdue_tasks ?? 0) > 0 && <span className="small" style={{ color: 'var(--bad)' }}>⚠ {pr!.overdue_tasks} overdue tasks</span>}
               </div>
             </div>
+            </DragRow>
           );
         })}
       </div>
+      </DragList>
       {edit && <ProjectEditor draft={edit} onClose={() => setEdit(null)} />}
+      {tpl && <TemplatePicker kind="project" title="New project from template" blankLabel="Blank project" onClose={() => setTpl(false)} onBlank={() => setEdit({})}
+        onPick={async (t) => { const snap = t.content as ProjectSnap; const { project } = await applyProject(snap, snap.title || t.name); qc.invalidateQueries({ queryKey: ['projects'] }); qc.invalidateQueries({ queryKey: ['pages'] }); qc.invalidateQueries({ queryKey: ['tasks'] }); toast.ok(`“${project.title}” created ✦ Rename it any time.`); nav(`/projects/${project.slug}`); }} />}
     </>
   );
 }

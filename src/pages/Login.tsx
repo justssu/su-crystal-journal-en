@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Field } from '../components/ui';
 import { Bow, Defs } from '../crystal/Decor';
+import { LangToggle } from '../components/LangToggle';
 import { errText, supabase } from '../lib/supabase';
 
 export default function Login() {
@@ -28,6 +29,7 @@ export default function Login() {
 
   return (
     <div className="auth">
+      <LangToggle />
       <div className="cr-login" data-glass="cover">
       <Defs />
       <Bow className="cr-login-bow" />

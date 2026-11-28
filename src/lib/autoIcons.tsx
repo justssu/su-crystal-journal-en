@@ -3,10 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ArrowLeft, Check, CirclePlus, Clock, Copy, ExternalLink, FileUp, Lightbulb, Pencil, RotateCcw, Save, Search, Send, Share2, Sparkles, Trash2, X, type LucideIcon } from 'lucide-react';
 
 const RULES: [RegExp, LucideIcon][] = [
-  [/sil|kaldır|iptal et/i, Trash2], [/iptal|kapat|vazgeç|hayır/i, X], [/kaydet|güncelle|uygula/i, Save], [/geri|dön|tüm /i, ArrowLeft],
-  [/ekle|yeni|oluştur|başla/i, CirclePlus], [/kopyala/i, Copy], [/paylaş|tweet|yayınla|gönder/i, Share2], [/aç\b|git|bağlan|bağla/i, ExternalLink],
-  [/seç|yükle|dosya/i, FileUp], [/fikir|öner|başka/i, Lightbulb], [/planla|ertele|bugüne|yarına|saat/i, Clock], [/düzenle|değiştir/i, Pencil],
-  [/ara\b|bul/i, Search], [/yenile|sıfırla|tekrar/i, RotateCcw], [/tamam|onayla|evet|yaptım/i, Check], [/gönder|bildirim/i, Send],
+  [/\b(delete|remove|discard)\b|sil|kaldır|iptal et/i, Trash2], [/\b(cancel|close|dismiss|no)\b|iptal|kapat|vazgeç|hayır/i, X],
+  [/\b(save|update|apply)\b|kaydet|güncelle|uygula/i, Save], [/\b(back|return|all)\b|geri|dön|tüm /i, ArrowLeft],
+  [/\b(add|new|create|start)\b|ekle|yeni|oluştur|başla/i, CirclePlus], [/\b(copy|duplicate)\b|kopyala/i, Copy],
+  [/\b(share|tweet|publish|post)\b|paylaş|tweet|yayınla/i, Share2], [/\b(open|go|connect|link|visit)\b|aç\b|git\b|bağlan|bağla/i, ExternalLink],
+  [/\b(choose|select|upload|file|import)\b|seç|yükle|dosya/i, FileUp], [/\b(idea|suggest|another)\b|fikir|öner|başka/i, Lightbulb],
+  [/\b(schedule|snooze|postpone|today|tomorrow|time)\b|planla|ertele|bugüne|yarına|saat/i, Clock], [/\b(edit|change|rename)\b|düzenle|değiştir/i, Pencil],
+  [/\b(search|find)\b|ara\b|bul\b/i, Search], [/\b(refresh|reset|retry|again|reload)\b|yenile|sıfırla|tekrar/i, RotateCcw],
+  [/\b(ok|done|confirm|yes|finish)\b|tamam|onayla|evet|yaptım/i, Check], [/\b(send|notify)\b|gönder|bildirim/i, Send],
 ];
 const cache = new Map<LucideIcon, string>();
 const markup = (I: LucideIcon) => { let m = cache.get(I); if (!m) { m = renderToStaticMarkup(<I size={14} />); cache.set(I, m); } return m; };

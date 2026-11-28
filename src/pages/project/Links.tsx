@@ -7,6 +7,7 @@ import type { Project } from '../../lib/types';
 import { Dialog, useToast } from '../../components/ui';
 import { TaskRow } from '../../components/TaskRow';
 import { Thumb } from './Gallery';
+import { IncomingItems, useIncoming } from '../../components/db/Incoming';
 
 export function LinkButton({ fromType, fromId, excludeProject, label = 'Link' }: { fromType: string; fromId: string; excludeProject?: string; label?: string }) {
   const [open, setOpen] = useState(false);
@@ -54,7 +55,8 @@ export function LinkedIn({ p }: { p: Project }) {
   const projects = useProjects();
   const nav = useNavigate();
   const incoming = (links.data ?? []).filter((l) => l.to_type === 'project' && l.to_id === p.id);
-  if (!incoming.length) return null;
+  const viaFields = useIncoming('project', p.id);
+  if (!incoming.length && !viaFields.length) return null;
   return (
     <section className="glass panel" style={{ display: 'grid', gap: 10 }}>
       <h2 className="row" style={{ gap: 8 }}><Link2 size={18} />Linked content</h2>
@@ -68,6 +70,7 @@ export function LinkedIn({ p }: { p: Project }) {
         }
         return null;
       })}
+      {!!viaFields.length && <div className="bl-list"><IncomingItems target="project" id={p.id} /></div>}
     </section>
   );
 }
