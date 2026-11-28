@@ -230,11 +230,12 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
   vv?.addEventListener('resize', onResize);
   // yakınlaştırma (sıkıştırma ya da tarayıcı zoom'u) sırasında WebGL cam DOM'dan geride kalıp titrer:
   // zoom varken tuval gizlenir, camlar CSS yedeğiyle çizilir (DOM ile birlikte kayar, bozulmaz); zoom bitince WebGL geri gelir
-  const baseDpr = window.devicePixelRatio || 1;
   let lost = false, zoomOn = false;
   const checkZoom = () => {
     if (lost) return;
-    const z = (vv ? Math.abs(vv.scale - 1) > 0.02 : false) || Math.abs((window.devicePixelRatio || 1) - baseDpr) > 0.02;
+    // only a real pinch-zoom switches to the CSS glass. Page zoom / display scaling (devicePixelRatio changes, e.g. a scaled
+    // preview pane or moving the window to another screen) just re-sizes the canvas: toggling WebGL on/off there made the whole page flicker.
+    const z = vv ? vv.scale > 1.02 : false;
     if (z === zoomOn) return;
     zoomOn = z;
     const c = document.documentElement.classList;
