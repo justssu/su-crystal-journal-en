@@ -167,30 +167,35 @@ function clearFree(main: HTMLElement | null) {
   main.classList.remove('fx-free'); main.style.removeProperty('--fx-mh');
   main.querySelectorAll<HTMLElement>('.fx-abs').forEach((t) => { t.classList.remove('fx-abs'); ['--fx-l', '--fx-t', '--fx-wd', '--fx-ht'].forEach((v) => t.style.removeProperty(v)); });
 }
+const setVar = (el: HTMLElement, k: string, v: string) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
+/** natural height of a box that isn't in the saved map yet, measured once (never re-measured on every repaint: that made it jump) */
+const NATURAL_H = new WeakMap<HTMLElement, number>();
 function paintFree(main: HTMLElement, list: { el: HTMLElement; key: string }[], m: FreeMap, gap: number) {
   document.documentElement.classList.add('fx-free-on');
   main.classList.add('fx-free');
   const items = list.map(({ el, key }) => ({ key, t: sizeTarget(el), hidden: el.classList.contains('fx-hide') && !document.documentElement.classList.contains('editing') }));
   const keep = new Set(items.map((i) => i.t));
   main.querySelectorAll<HTMLElement>('.fx-abs').forEach((t) => { if (!keep.has(t)) { t.classList.remove('fx-abs'); ['--fx-l', '--fx-t', '--fx-wd', '--fx-ht'].forEach((v) => t.style.removeProperty(v)); } });
-  items.forEach(({ t }) => t.classList.add('fx-abs'));
+  items.forEach(({ t }) => { if (!t.classList.contains('fx-abs')) t.classList.add('fx-abs'); });
   const g = geom(main), top0 = freeTop(main, g.oy, gap);
   let maxB = 0;
   Object.entries(m).forEach(([k, v]) => { if (items.some((i) => i.key === k && !i.hidden)) maxB = Math.max(maxB, v.y + v.h); });
   for (const it of items) {
     let v = m[it.key];
-    if (!v) { // a box that wasn't there when the layout was saved: full width, below everything
-      it.t.style.setProperty('--fx-wd', `${g.W}px`); it.t.style.setProperty('--fx-ht', 'auto');
-      v = { x: 0, y: maxB ? maxB + gap : 0, w: 1, h: Math.max(MIN_H, it.t.offsetHeight) };
+    if (!v) { // a box that wasn't there when the layout was saved: full width, below everything (height measured once)
+      let h = NATURAL_H.get(it.t);
+      if (h === undefined) { setVar(it.t, '--fx-wd', `${g.W}px`); setVar(it.t, '--fx-ht', 'auto'); h = Math.max(MIN_H, it.t.offsetHeight); NATURAL_H.set(it.t, h); }
+      v = { x: 0, y: maxB ? maxB + gap : 0, w: 1, h };
       maxB = v.y + v.h;
     }
     const op = (it.t.offsetParent as HTMLElement | null) ?? main, opr = op.getBoundingClientRect();
-    it.t.style.setProperty('--fx-l', `${g.ox + v.x * g.W - (opr.left + op.clientLeft)}px`);
-    it.t.style.setProperty('--fx-t', `${top0 + v.y - (opr.top + op.clientTop)}px`);
-    it.t.style.setProperty('--fx-wd', `${Math.max(MIN_W, v.w * g.W)}px`);
-    it.t.style.setProperty('--fx-ht', `${Math.max(MIN_H, v.h)}px`);
+    const px = (n: number) => `${Math.round(n)}px`; // whole pixels: no sub-pixel drift between repaints
+    setVar(it.t, '--fx-l', px(g.ox + v.x * g.W - (opr.left + op.clientLeft)));
+    setVar(it.t, '--fx-t', px(top0 + v.y - (opr.top + op.clientTop)));
+    setVar(it.t, '--fx-wd', px(Math.max(MIN_W, v.w * g.W)));
+    setVar(it.t, '--fx-ht', px(Math.max(MIN_H, v.h)));
   }
-  main.style.setProperty('--fx-mh', `${top0 - g.oy + maxB + 32}px`);
+  setVar(main, '--fx-mh', `${Math.round(top0 - g.oy + maxB + 32)}px`);
 }
 
 /** Kabukta bir kez: kayıtlı ad, gizleme ve kutu ayarlarını DOM'a uygular (React'a dokunmadan; değişiklikleri izler). */
@@ -232,7 +237,9 @@ export function useFreeformEngine() {
     const sched = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { run(); obs.takeRecords(); }); };
     const root = document.querySelector('.cb-stage') ?? document.body;
     // ignore changes inside the edit overlay itself (its size label updates every frame while resizing)
-    const obs = new MutationObserver((recs) => { if (recs.some((m) => !(m.target as Element).closest?.('.fx-ui') && !(m.target.parentElement?.closest('.fx-ui')))) sched(); });
+    const DECOR = '.fx-ui, .cr-hero .hero-art, .ha-arch, .cr-deco, .toast, .toasts, .cr-clock, time';
+    const isDecor = (n: Node) => { const e = n.nodeType === 1 ? (n as Element) : n.parentElement; return !!e?.closest?.(DECOR); };
+    const obs = new MutationObserver((recs) => { if (recs.some((m) => !isDecor(m.target))) sched(); });
     obs.observe(root, { childList: true, subtree: true, characterData: true });
     window.addEventListener('resize', sched);
     sched();
