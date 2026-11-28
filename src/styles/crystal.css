@@ -1987,3 +1987,48 @@ body.fx-dragging .fx-grip { cursor: grabbing; }
 .lb .lb-info h2 { color: #8E1650 !important; text-shadow: 0 0 1px #fff, 0 0 10px rgba(255,255,255,.95), 0 0 22px rgba(255,255,255,.6) !important; }
 .lb .lb-info .muted, .lb .lb-info .small { color: #4A2440 !important; }
 .lb .lb-stage { background: rgba(255,255,255,.14); border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
+
+/* ═══ Sayfa çevirme v6: ciltten dönen, kıvrılan yaprak (pageTurn.ts) ═══ */
+.pf-root { position: fixed; pointer-events: none; z-index: 24; perspective: 2600px; perspective-origin: 0 50%; }
+.pf-hold, .pf-clip { position: absolute; inset: 0; overflow: hidden; }
+.pf-hold, .pf-front { background: linear-gradient(160deg, #fff9fd, #ffeef8 55%, #f5edff); }
+.pf-hold > .cb-clone { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.pf-leaf { position: absolute; inset: 0; transform-style: preserve-3d; }
+.pf-seg { position: absolute; top: 0; height: 100%; transform-origin: 0 50%; transform-style: preserve-3d; }
+.pf-face { position: absolute; top: 0; left: 0; height: 100%; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.pf-face > .cb-clone { display: flex; flex-direction: column; }
+.pf-back { transform: rotateY(180deg); background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(212,42,134,.09) 31px 32px), linear-gradient(90deg, #fff6fb, #f3ebff); }
+/* arka yüz dilimin diğer kenarından bakar: 1px bindirme solda kalır */
+.pf-back { left: auto; right: 0; }
+.pf-sh { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.pf-sh { background: rgb(80,16,70); }
+.pf-sh.pf-a { -webkit-mask-image: linear-gradient(90deg, #000, transparent); mask-image: linear-gradient(90deg, #000, transparent); }
+.pf-sh.pf-b { -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000); }
+.pf-cast { position: absolute; top: 0; bottom: 0; left: 0; width: 150px; opacity: 0; background: linear-gradient(90deg, rgba(60,10,50,.38), rgba(60,10,50,.12) 40%, transparent); }
+.pf-root .main > *, .pf-root .home-grid > *, .pf-root * { animation: none !important; transition: none !important; }
+
+/* ═══ Titremesiz sayfa: giriş kayması yok, kaydırma çubuğu yeri sabit ═══ */
+.main > *:not(.utilbar) { animation: none; }
+.cb-scroll, .cb-clone-scroll { scrollbar-gutter: stable; }
+.cb-clone-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.cb-scroll { overflow-anchor: none; }
+
+/* ═══ Serbest düzen v2: her kenar ve köşe, sayfayla birlikte kayan çerçeveler ═══ */
+.free-wrap > .fx-ui { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.free-wrap > .fx-ui .fx-box { position: absolute; visibility: hidden; }
+.free-wrap > .fx-ui .fx-guide { position: absolute; }
+body.fx-dragging .main.fx-free .fx-abs.fx-active { transition: none; z-index: 3; }
+.main.fx-free .hg-add { position: absolute; right: 0; bottom: 0; width: 220px; }
+.fx-rs-l { top: 24px; bottom: 24px; left: -8px; width: 16px; cursor: ew-resize; }
+.fx-rs-t { left: 24px; right: 24px; top: -8px; height: 16px; cursor: ns-resize; }
+.fx-rs-l::after, .fx-rs-t::after { content: ""; position: absolute; border-radius: 99px; background: rgba(255,79,168,.6); }
+.fx-rs-l::after { top: 50%; left: 5px; width: 6px; height: 48px; transform: translateY(-50%); }
+.fx-rs-t::after { left: 50%; top: 5px; height: 6px; width: 48px; transform: translateX(-50%); }
+.fx-rs.fx-rs-tl { left: -11px; top: -11px; right: auto; bottom: auto; cursor: nwse-resize; }
+.fx-rs.fx-rs-tr { right: -11px; top: -11px; bottom: auto; cursor: nesw-resize; }
+.fx-rs.fx-rs-bl { left: -11px; bottom: -11px; right: auto; top: auto; cursor: nesw-resize; }
+.fx-box.fx-wide .fx-bar, .fx-box.fx-wide.fx-in-sort .fx-bar { top: 14px; right: 18px; }
+@media (pointer: coarse) {
+  .fx-rs-l { left: -14px; width: 28px; } .fx-rs-t { top: -14px; height: 28px; }
+  .fx-rs.fx-rs-tl { left: -16px; top: -16px; } .fx-rs.fx-rs-tr { right: -16px; top: -16px; } .fx-rs.fx-rs-bl { left: -16px; bottom: -16px; }
+}

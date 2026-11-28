@@ -68,3 +68,9 @@ English-only copy of the Turkish crystal journal (`~/Desktop/Su Kristal Defter`)
 - Speed: signed file links are batched (`createSignedUrls`) and kept 6 days on the device (`localStorage su:signed`, 7-day links) so images come from the browser cache; the artwork viewer shows the CDN's resized image (`displayUrl` in `src/lib/nft.ts`, ~60 KB) instead of the IPFS original, and preloads ±2 neighbours. Originals are still used for save / copy / share.
 - Artwork viewer text sits on a near-opaque frosted pane (`.lb .lb-card` at the end of crystal.css) so it is always readable.
 - NFT images are stored in this site: `public/nft/full/` (full resolution; files above 4K capped at 3840 px) and `public/nft/thumb/` (480 px), paths in `collections.json` (`lf`, `lt`), made by `scripts/fetch_nft_images.py` (re-run to add new artworks). `useNfts` swaps them in (`thumb`, `full`); the remote originals stay for Save original / share. The service worker keeps every viewed image on the device (cache-first `su-img-v1`, also storage images keyed without their token).
+
+## Page turn, zoom, free layout v2, undo
+- Page turn (`src/crystal/pageTurn.ts`): segmented 3D leaf hinged at the spine (forward = right→left, back = left→right), Web Animations, transform/opacity only. Do not re-add page entrance animations on `.main > *`.
+- Zoom never changes the look: no `html.zm` / CSS-glass fallback; the WebGL scene is not resized while pinch-zoomed.
+- Free layout: stable box keys (`hero`, `ed:<id>`; old heading keys still read), resize from every edge/corner, auto-scroll while dragging, Alt = no snapping. The edit overlay lives inside `.free-wrap` (scrolls with the page).
+- Edit mode undo/redo: `src/lib/undo.ts` (⌘/Ctrl+Z, ⇧⌘Z / Ctrl+Y, bar buttons).

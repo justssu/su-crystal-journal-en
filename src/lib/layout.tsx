@@ -6,10 +6,11 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Check, Eye, EyeOff, GripVertical, Link2, Move, Pencil, RotateCcw, StickyNote, type LucideIcon } from 'lucide-react';
+import { Check, Eye, EyeOff, GripVertical, Link2, Move, Pencil, Redo2, RotateCcw, StickyNote, Undo2, type LucideIcon } from 'lucide-react';
 import { useProfile } from './data';
 import { usePrefsWriter, type UiPrefs } from './ui';
 import { ICONS, iconOf } from './icons';
+import { clearHistory, takeStep, useHistoryState } from './undo';
 import { Dialog, Field } from '../components/ui';
 
 export type Size = 's' | 'm' | 'l';
@@ -149,7 +150,7 @@ export function EditableItem({ item, lay, children, className = '', sizes, as = 
   if (!on && item.hidden) return null;
   const Tag = as;
   return (
-    <Tag ref={s.ref as never} style={s.style} className={`ed-item ${className}${on ? ' ed-on' : ''}${item.hidden ? ' ed-hidden' : ''}${s.dragging ? ' ed-drag' : ''}`} data-size={item.size}>
+    <Tag ref={s.ref as never} data-fx-id={item.id} style={s.style} className={`ed-item ${className}${on ? ' ed-on' : ''}${item.hidden ? ' ed-hidden' : ''}${s.dragging ? ' ed-drag' : ''}`} data-size={item.size}>
       {on && <EditChrome item={item} lay={lay} handle={s.handle} sizes={sizes} extra={extra} />}
       {children}
     </Tag>
@@ -172,7 +173,29 @@ export function EditBar() {
   const reset = useResetScreens();
   const [ask, setAsk] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { setAsk(false); }, [on]);
+  useEffect(() => { setAsk(false); clearHistory(); }, [on]);
+  const write = usePrefsWriter();
+  const hist = useHistoryState();
+  const step = (dir: 'undo' | 'redo') => {
+    const patch = takeStep(dir);
+    if (patch) write((u) => { const n = { ...u, ...patch } as Record<string, unknown>; Object.keys(patch).forEach((k) => { if (patch[k] === undefined) delete n[k]; }); return n as UiPrefs; }, false);
+  };
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    if (!on) return;
+    // Ctrl/⌘+Z geri al · Ctrl/⌘+Shift+Z veya Ctrl+Y yinele. Yazı alanında tarayıcının kendi geri alması çalışır.
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k !== 'z' && k !== 'y') return;
+      if ((e.target as HTMLElement | null)?.closest?.('textarea, input:not([type="range"]), [contenteditable="true"], .dialog')) return;
+      e.preventDefault();
+      stepRef.current(k === 'y' || e.shiftKey ? 'redo' : 'undo');
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [on]);
   if (!on) return null;
   const list = [...screens].filter((s) => s !== 'nav');
   return (
@@ -180,6 +203,10 @@ export function EditBar() {
       {window.innerWidth > 760
         ? <span className="ed-bar-t"><Pencil size={14} /> Drag <Move size={13} /> to move a box anywhere · drag a corner or edge to resize · <Eye size={13} /> hide · <Pencil size={12} /> rename</span>
         : <span className="ed-bar-t"><Pencil size={14} /> Drag <GripVertical size={13} /> to reorder · pull the bottom edge for height · <Eye size={13} /> hide · <Pencil size={12} /> rename</span>}
+      <span className="row" style={{ gap: 4 }}>
+        <button type="button" className="btn btn-glass btn-sm" disabled={!hist.undo} onClick={() => step('undo')} title="Undo (Ctrl+Z / ⌘Z)"><Undo2 size={13} />Undo</button>
+        <button type="button" className="btn btn-glass btn-sm" disabled={!hist.redo} onClick={() => step('redo')} title="Redo (Ctrl+Shift+Z / ⇧⌘Z)"><Redo2 size={13} />Redo</button>
+      </span>
       {ask ? (
         <span className="row" style={{ gap: 6 }}>
           <span className="small">Reset this screen?</span>

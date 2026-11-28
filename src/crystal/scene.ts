@@ -24,8 +24,9 @@ const KINDS: Record<string, Kind> = {
 };
 
 export const crystal = {
-  turn: { start: 0, dir: 1, active: false },
-  pulse(dir: 1 | -1) { this.turn = { start: performance.now(), dir, active: true }; poke(); },
+  turning: false,
+  /** page turn running: keep the glass drawing every frame */
+  hold(on: boolean) { this.turning = on; poke(); },
 };
 
 let wake = () => {};
@@ -79,19 +80,23 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
 
   const coarse = matchMedia('(pointer: coarse)').matches;
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('simple');
-  let dpr = 1, W = 0, H = 0, mobile = 0, viewH = innerHeight, lastW = innerWidth;
+  let dpr = 1, W = 0, H = 0, mobile = 0, viewW = innerWidth, viewH = innerHeight, lastW = innerWidth;
   // ekran uv (0..1, sol üst) → görsel uv:  iuv = uv * s + o   ("cover" + odak)
   let cs = { sx: 1, sy: 1, ox: 0, oy: 0 }, lodK = 0, bgLod = 0;
   function layout() {
-    const vw = innerWidth, vh = viewH, va = vw / vh, ia = imgW / imgH;
+    const vw = viewW, vh = viewH, va = vw / vh, ia = imgW / imgH;
     if (va > ia) { const sy = ia / va; cs = { sx: 1, sy, ox: 0, oy: (1 - sy) * 0.5 }; }
     else { const sx = va / ia; cs = { sx, sy: 1, ox: (1 - sx) * focusX(va), oy: 0 }; }
     const texPerCss = (imgW * cs.sx) / vw;                  // görselin 1 css px'e düşen doku sayısı
     bgLod = Math.max(0, Math.log2(texPerCss / dpr));        // küçültme varsa mip
     lodK = Math.max(0, Math.log2(texPerCss / 0.6));         // buzlanma genişliği önceki 0.6× gökyüzü dokusuyla aynı kalsın
   }
+  // sıkıştırarak yakınlaştırma: tarayıcı bütün sayfayı (tuvalle birlikte) büyütür; sahne hiç değişmez, yeniden kurulmaz
+  const pinched = () => (window.visualViewport?.scale ?? 1) > 1.001;
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1.6 : 1.5);
+    if (pinched() && W) return;
+    viewW = innerWidth;
+    dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1.6 : 2);
     // dokunmatikte adres çubuğu kayarken innerHeight değişir: tuval ve görsel ölçeği en büyük yüksekliğe sabitlenir
     // (tuval yeniden boyutlanmaz, silinmez → zıplama/titreme/glitch olmaz)
     viewH = coarse && innerWidth === lastW ? Math.max(viewH, innerHeight) : innerHeight;
@@ -170,7 +175,7 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
         let hh = mobile ? 0.6 : 0.62, ww = hh * ar;
         if (ww > 0.98) { ww = 0.98; hh = ww / ar; }
         const left = Math.min(Math.max(CASTLE.x - ww * (mobile ? 0.5 : 0.8), 0), 1 - ww), top = Math.min(Math.max(CASTLE.base - hh * 0.86, 0), 1 - hh);
-        maps.set([((left - cs.ox) / cs.sx) * innerWidth, ((top - cs.oy) / cs.sy) * viewH, (ww / cs.sx) * innerWidth, (hh / cs.sy) * viewH], n * 4);
+        maps.set([((left - cs.ox) / cs.sx) * viewW, ((top - cs.oy) / cs.sy) * viewH, (ww / cs.sx) * viewW, (hh / cs.sy) * viewH], n * 4);
       } else maps.set([0, 0, 0, 0], n * 4);
       n++;
     }
@@ -179,11 +184,13 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
 
   function frame(now: number, force = false) {
     raf = 0;
-    if (!running) return;
+    if (!running || lost) return;
     const still = reduce();
     // etkileşim yokken (8 sn) kare hızı yarıya iner: pil ve ısı tasarrufu
     const fps = coarse ? 24 : 30;
-    if (!still && !force && now >= scrollUntil && now - lastFrame < 1000 / fps - 2) { raf = requestAnimationFrame(frame); return; }
+    // sürükleme, düzenleme ve sayfa çevirme sırasında her karede çizilir (cam DOM'un gerisinde kalmaz)
+    const busy = crystal.turning || document.documentElement.classList.contains('editing');
+    if (!still && !force && !busy && now >= scrollUntil && now - lastFrame < 1000 / fps - 2) { raf = requestAnimationFrame(frame); return; }
     lastFrame = now;
     if (!loaded) return;
     const t = (now - t0) / 1000;
@@ -192,24 +199,19 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
     const g = gl!;
     // cam
     const n = measure();
-    let turnX = 0, turnA = 0;
-    if (crystal.turn.active) {
-      const k = (now - crystal.turn.start) / 820;
-      if (k >= 1) crystal.turn.active = false; else { turnX = k * 1.3 - 0.15; turnA = Math.sin(Math.PI * k); }
-    }
     g.viewport(0, 0, W, H);
     g.useProgram(glassP);
     g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, tex); g.uniform1i(gu.sky, 0);
-    g.uniform2f(gu.view, innerWidth, viewH); g.uniform4f(gu.img, cs.sx, cs.sy, cs.ox, cs.oy); g.uniform1f(gu.lod, lodK); g.uniform1f(gu.bgLod, bgLod);
+    g.uniform2f(gu.view, viewW, viewH); g.uniform4f(gu.img, cs.sx, cs.sy, cs.ox, cs.oy); g.uniform1f(gu.lod, lodK); g.uniform1f(gu.bgLod, bgLod);
     g.uniform2f(gu.res, W, H); g.uniform1f(gu.dpr, dpr); g.uniform1f(gu.time, still ? 12 : t);
     g.uniform2f(gu.light, light.x, light.y); g.uniform1i(gu.count, n);
     g.uniform4fv(gu.rect, rects); g.uniform4fv(gu.shape, shapes); g.uniform4fv(gu.opt, opts); g.uniform4fv(gu.map, maps); g.uniform4fv(gu.clip, clips);
-    g.uniform4f(gu.turn, turnX, turnA, crystal.turn.dir, 0);
+    g.uniform4f(gu.turn, 0, 0, 1, 0);
     g.drawArrays(g.TRIANGLES, 0, 3);
     if (!ready) { ready = true; requestAnimationFrame(() => document.documentElement.classList.add('gl-ready')); }
     const settling = Math.abs(light.tx - light.x) + Math.abs(light.ty - light.y) > 0.5;
     const active = performance.now() - lastInput < 2500;
-    if ((!still && active) || crystal.turn.active || settling) raf = requestAnimationFrame(frame);
+    if ((!still && active) || crystal.turning || settling) raf = requestAnimationFrame(frame);
   }
   wake = () => { if (!raf && running) raf = requestAnimationFrame(frame); };
   poke = () => { lastInput = performance.now(); wake(); };
@@ -228,27 +230,14 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
   // tarayıcı menüsünden yakınlaştırma: devicePixelRatio değişince de tuvali yeniden kur
   const vv = window.visualViewport;
   vv?.addEventListener('resize', onResize);
-  // yakınlaştırma (sıkıştırma ya da tarayıcı zoom'u) sırasında WebGL cam DOM'dan geride kalıp titrer:
-  // zoom varken tuval gizlenir, camlar CSS yedeğiyle çizilir (DOM ile birlikte kayar, bozulmaz); zoom bitince WebGL geri gelir
-  let lost = false, zoomOn = false;
-  const checkZoom = () => {
-    if (lost) return;
-    // only a real pinch-zoom switches to the CSS glass. Page zoom / display scaling (devicePixelRatio changes, e.g. a scaled
-    // preview pane or moving the window to another screen) just re-sizes the canvas: toggling WebGL on/off there made the whole page flicker.
-    const z = vv ? vv.scale > 1.02 : false;
-    if (z === zoomOn) return;
-    zoomOn = z;
-    const c = document.documentElement.classList;
-    c.toggle('zm', z);
-    if (z) c.replace('gl', 'no-gl'); else { c.replace('no-gl', 'gl'); resize(); wake(); }
-  };
-  vv?.addEventListener('resize', checkZoom); addEventListener('resize', checkZoom);
+  // yakınlaştırmada cam hiç değişmez (CSS yedeğine geçilmez); WebGL yalnız bağlam kaybında kapanır
+  let lost = false;
   document.addEventListener('visibilitychange', onVis);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; running = false; document.documentElement.classList.replace('gl', 'no-gl'); });
   resize(); wake();
   return () => {
     running = false; cancelAnimationFrame(raf);
-    removeEventListener('pointermove', onMove); removeEventListener('resize', onResize); vv?.removeEventListener('resize', onResize); vv?.removeEventListener('resize', checkZoom); removeEventListener('resize', checkZoom);
+    removeEventListener('pointermove', onMove); removeEventListener('resize', onResize); vv?.removeEventListener('resize', onResize);
     document.removeEventListener('visibilitychange', onVis); document.removeEventListener('scroll', onScroll, true); ro.disconnect(); mo.disconnect();
   };
 }

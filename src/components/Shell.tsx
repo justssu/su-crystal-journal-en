@@ -178,6 +178,7 @@ function ShellInner() {
               <EditBar />
               <FreeControls />
               <main className="main"><Suspense fallback={<span className="cr-loading">Opening…</span>}><Outlet /></Suspense><CanvasLayer /></main>
+              <BoxOverlay />
             </div>
           </div>
           <PageCorners />
@@ -185,7 +186,6 @@ function ShellInner() {
       </div>
       <Decor />
       <Dock />
-      <BoxOverlay />
       <ContextMenuLayer />
       <NewTemplateHost />
       {deskNew && <CreateSheet onClose={() => setDeskNew(false)} />}

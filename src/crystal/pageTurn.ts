@@ -1,13 +1,14 @@
-// Gerçekçi sayfa çevirme: köşeden katlanan sayfa (aşağıda ayrıntı).
-// Yönlendirici yeni sayfayı çizmeden hemen önce sağ sayfanın DOM kopyası alınır; animasyon rAF ile 2B dönüşüm + clip-path
-// günceller. Hareketi azalt / sade / zoom modunda kapalı.
+// Gerçekçi sayfa çevirme: ciltten (sol kenar) dönen, kıvrılan kâğıt yaprak.
+// İleri: eski sayfa sağ kenarından kalkıp sola döner, altında yeni sayfa açılır. Geri: sayfa soldan gelip sağa kapanır.
+// Yaprak dikey dilimlerden oluşur (serbest kenar önde gider → kâğıt kıvrılır). Yalnız transform/opacity + Web Animations:
+// yeni sayfa çizilirken bile animasyon takılmaz. Hareketi azalt / sade modda kapalı.
 import { crystal } from './scene';
 import { pageFlip } from './sound';
 import { NAV, isActive } from './Nav';
 
 const off = () => {
   const c = document.documentElement.classList;
-  return c.contains('simple') || c.contains('zm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return c.contains('simple') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 };
 type Snap = { tpl: HTMLElement; scrollTop: number; dir: 1 | -1 };
 let pending: Snap | null = null;
@@ -22,13 +23,25 @@ function dirBetween(from: string, to: string, fallback: 1 | -1): 1 | -1 {
   return fallback;
 }
 
-/** Sağ sayfanın (başlık + içerik) etkileşimsiz kopyası. */
+/** Sağ sayfanın (başlık + içerik) etkileşimsiz kopyası; ekran dışındaki ağır içerik boşaltılır. */
 function cloneHost(host: HTMLElement) {
   const c = host.cloneNode(true) as HTMLElement;
+  // form değerleri ve kaydırma dışı öğeler: kopyalamadan sonra, aynı sırayla eşlenir
+  const src = host.querySelectorAll<HTMLInputElement>('input, textarea, select');
+  c.querySelectorAll<HTMLInputElement>('input, textarea, select').forEach((n, i) => { if (src[i] && src[i].type !== 'file') { n.value = src[i].value; if (n.tagName === 'TEXTAREA') n.textContent = src[i].value; else n.setAttribute('value', src[i].value); } });
+  const view = host.getBoundingClientRect(), sel = '.main img, .main .plan-row, .main .task-row, .main .card, .main .block-row';
+  const real = host.querySelectorAll<HTMLElement>(sel);
+  c.querySelectorAll<HTMLElement>(sel).forEach((n, i) => {
+    const r = real[i]?.getBoundingClientRect();
+    if (r && r.height > 0 && (r.top > view.bottom + 40 || r.bottom < view.top - 40)) { n.style.width = `${r.width}px`; n.style.height = `${r.height}px`; n.style.visibility = 'hidden'; n.innerHTML = ''; n.removeAttribute('src'); }
+  });
   c.removeAttribute('data-glass'); c.removeAttribute('style');
   c.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+  c.querySelectorAll('.cr-hero[data-glass]').forEach((n) => n.classList.add('css-glass'));
   c.querySelectorAll('[data-glass]').forEach((n) => n.removeAttribute('data-glass'));
-  c.querySelectorAll('.cb-corner').forEach((n) => n.remove());
+  c.querySelectorAll('[data-fx-key]').forEach((n) => n.removeAttribute('data-fx-key'));
+  c.querySelectorAll('.cb-corner, .fx-ui').forEach((n) => n.remove());
+  c.querySelectorAll('video, iframe, audio').forEach((n) => { const d = document.createElement('div'); d.className = n.className; n.replaceWith(d); });
   c.className = 'cb-clone';
   c.querySelector('.cb-scroll')?.classList.replace('cb-scroll', 'cb-clone-scroll');
   return c;
@@ -36,11 +49,13 @@ function cloneHost(host: HTMLElement) {
 
 function snapshot(dir: 1 | -1) {
   if (off()) return;
-  const page = document.querySelector<HTMLElement>('.cb-scroll');
+  const page = document.querySelector<HTMLElement>('.cb-right .cb-scroll');
   const host = document.querySelector<HTMLElement>('.cb-right');
   if (!page || !host) return;
+  const scrollTop = page.scrollTop;
+  const tpl = cloneHost(host);
   running?.();
-  pending = { tpl: cloneHost(host), scrollTop: page.scrollTop, dir };
+  pending = { tpl, scrollTop, dir };
 }
 
 function onPath(next: string, dir: 1 | -1) {
@@ -62,119 +77,112 @@ export function installPageTurn() {
     const idx = (history.state as { idx?: number } | null)?.idx ?? lastIdx - 1;
     const dir: 1 | -1 = idx > lastIdx ? 1 : -1;
     lastIdx = idx;
-    onPath(location.pathname, dir);
+    // tarayıcının geri/ileri düğmesi: yön her zaman geçmişe göre (geri = soldan sağa)
+    if (location.pathname !== lastPath) { lastPath = location.pathname; snapshot(dir); }
   });
 }
 
-// ── köşeden katlanan sayfa (kitap/dergi uygulamalarındaki gibi) ──
-// Sayfanın sağ alt köşesi bir yay çizerek cilde doğru çekilir. Katlama çizgisi = köşe ile çekilen nokta arasındaki
-// doğrunun dik ortaylayı. Çizginin köşe tarafı sayfadan kesilir; o parça çizgiye göre yansıtılarak sayfanın arka yüzü
-// (buzlu kristal, içerik ayna gibi silik görünür) olarak eski sayfanın üstüne katlanır. Açılan bölgede yeni sayfa görünür,
-// katlama çizgisi boyunca yeni sayfaya gölge, katlanan parçanın kıvrımında ışık/gölge vardır. Yalnız 2B dönüşüm + clip-path.
-type Pt = [number, number];
-function half(poly: Pt[], M: Pt, n: Pt, keepC: boolean): Pt[] {
-  const side = (q: Pt) => ((q[0] - M[0]) * n[0] + (q[1] - M[1]) * n[1]) * (keepC ? 1 : -1);
-  const out: Pt[] = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    const sa = side(a), sb = side(b);
-    if (sa >= 0) out.push(a);
-    if ((sa >= 0) !== (sb >= 0)) { const k = sa / (sa - sb); out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); }
-  }
-  return out;
-}
-const poly = (ps: Pt[]) => (ps.length < 3 ? 'polygon(0 0, 0 0, 0 0)' : `polygon(${ps.map((q) => `${q[0].toFixed(1)}px ${q[1].toFixed(1)}px`).join(', ')})`);
-
-type Fold = { under: HTMLElement; top: HTMLElement; wrap: HTMLElement; flap: HTMLElement; ushade: HTMLElement; fshade: HTMLElement; W: number; H: number };
-
-function layer(rect: DOMRect, cls: string, z: number, stage: Element) {
-  const d = document.createElement('div'); d.className = cls; d.setAttribute('aria-hidden', 'true');
-  d.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;z-index:${z}`;
-  stage.appendChild(d); return d;
-}
+// ── kıvrılan yaprak ──
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+const ease = (t: number) => 0.5 - Math.cos(Math.PI * t) / 2;
+const el = (cls: string, parent: Element, css = '') => { const d = document.createElement('div'); d.className = cls; if (css) d.style.cssText = css; parent.appendChild(d); return d; };
 function withScroll(c: HTMLElement, top: number) { const s = c.querySelector<HTMLElement>('.cb-clone-scroll'); if (s) s.scrollTop = top; }
 
-function buildFold(rect: DOMRect, radius: string, topC: HTMLElement, topScroll: number, underC: HTMLElement, underScroll: number): Fold {
-  const stage = document.querySelector('.cb-stage') ?? document.body;
-  const under = layer(rect, 'pf-layer', 24, stage); under.style.borderRadius = radius; under.appendChild(underC);
-  const ushade = document.createElement('div'); ushade.className = 'pf-strip pf-ushade'; under.appendChild(ushade);
-  const top = layer(rect, 'pf-layer', 25, stage); top.style.borderRadius = radius; top.appendChild(topC);
-  const wrap = layer(rect, 'pf-wrap', 26, stage);
-  const flap = document.createElement('div'); flap.className = 'pf-flap'; flap.style.borderRadius = radius;
-  const ghost = topC.cloneNode(true) as HTMLElement; ghost.classList.add('pf-ghost'); flap.appendChild(ghost);
-  const fshade = document.createElement('div'); fshade.className = 'pf-strip pf-fshade'; flap.appendChild(fshade);
-  wrap.appendChild(flap);
-  withScroll(underC, underScroll); withScroll(topC, topScroll); withScroll(ghost, topScroll);
-  return { under, top, wrap, flap, ushade, fshade, W: rect.width, H: rect.height };
-}
+const STEPS = 48, LAG = 0.22;
 
-/** p: 0 = sayfa düz, 1 = tamamen çevrilmiş (cilde katlanmış). */
-function poseFold(F: Fold, p: number) {
-  const { W, H } = F;
-  const rectP: Pt[] = [[0, 0], [W, 0], [W, H], [0, H]];
-  if (p < 0.002) {
-    F.top.style.clipPath = poly(rectP); F.under.style.clipPath = poly([]); F.flap.style.clipPath = poly([]);
-    return;
+/** Yaprağı kurar ve oynatır. dir 1: 0° → -180° (sola). dir -1: -180° → 0° (sağa). */
+function turnLeaf(root: HTMLElement, page: HTMLElement, scrollTop: number, dir: 1 | -1, W: number, radius: string, dur: number): Animation[] {
+  const N = innerWidth < 761 ? 6 : 9;
+  const sw = W / N;
+  const cast = el('pf-cast', el('pf-clip', root, `border-radius:${radius}`));
+  const leaf = el('pf-leaf', root);
+  // dilim açıları: serbest kenar önde gider, cilt tarafı arkadan gelir
+  const angles: number[][] = Array.from({ length: N }, () => []);
+  for (let k = 0; k <= STEPS; k++) {
+    const t = k / STEPS;
+    for (let i = 0; i < N; i++) {
+      const q = ease(clamp((t - LAG * (1 - i / (N - 1))) / (1 - LAG)));
+      angles[i].push(-180 * (dir > 0 ? q : 1 - q));
+    }
   }
-  // köşe yayı: sağ alttan cildin ötesine, yukarı doğru kavis çizerek
-  const C: Pt = [W, H];
-  const P: Pt = [W - 2 * W * p, H - H * 0.2 * Math.sin(Math.PI * p) - H * 0.04 * p];
-  const dx = C[0] - P[0], dy = C[1] - P[1], len = Math.hypot(dx, dy) || 1;
-  const n: Pt = [dx / len, dy / len], M: Pt = [(C[0] + P[0]) / 2, (C[1] + P[1]) / 2];
-  const cSide = half(rectP, M, n, true), sSide = half(rectP, M, n, false);
-  F.top.style.clipPath = poly(sSide);
-  F.under.style.clipPath = poly(cSide);
-  F.flap.style.clipPath = poly(cSide);
-  // yansıma matrisi (katlama çizgisine göre)
-  const a = 1 - 2 * n[0] * n[0], b = -2 * n[0] * n[1], d = 1 - 2 * n[1] * n[1];
-  const k = 2 * (M[0] * n[0] + M[1] * n[1]);
-  F.flap.style.transform = `matrix(${a.toFixed(5)}, ${b.toFixed(5)}, ${b.toFixed(5)}, ${d.toFixed(5)}, ${(k * n[0]).toFixed(2)}, ${(k * n[1]).toFixed(2)})`;
-  // katlama çizgisi boyunca şeritler (yeni sayfadaki gölge + katlanan parçadaki kıvrım ışığı)
-  const L = 2 * Math.hypot(W, H), deg = (Math.atan2(n[0], -n[1]) * 180) / Math.PI;
-  const hw = Math.min(W * 0.45, Math.max(60, len * 0.6));
-  for (const el of [F.ushade, F.fshade]) {
-    el.style.width = `${L}px`; el.style.height = `${hw * 2}px`;
-    el.style.transform = `translate(${(M[0] - L / 2).toFixed(1)}px, ${(M[1] - hw).toFixed(1)}px) rotate(${deg.toFixed(2)}deg)`;
+  // ilk ve son %14'te yaprak menü sayfasının üstünde belirir / söner
+  const fade = (t: number) => (dir > 0 ? clamp((1 - t) / 0.14) : clamp(t / 0.14));
+  const timing: KeyframeAnimationOptions = { duration: dur, easing: 'linear', fill: 'both' };
+  const anims: Animation[] = [];
+  let parent: HTMLElement = leaf;
+  const copies: HTMLElement[] = [];
+  for (let i = 0; i < N; i++) {
+    const seg = el('pf-seg', parent, `left:${i ? sw : 0}px;width:${sw}px`);
+    const last = i === N - 1;
+    const round = last ? `border-radius:0 ${radius} ${radius} 0;` : '';
+    const front = el('pf-face pf-front', seg, `${round}width:${sw + (last ? 0 : 1)}px`);
+    const copy = (i ? page.cloneNode(true) : page) as HTMLElement;
+    copy.style.cssText = `position:absolute;top:0;left:${-i * sw}px;width:${W}px;height:100%;right:auto;bottom:auto`;
+    front.appendChild(copy); copies.push(copy);
+    const fsh = [el('pf-sh pf-a', front), el('pf-sh pf-b', front)];
+    const back = el('pf-face pf-back', seg, `${round}width:${sw + (last ? 0 : 1)}px`);
+    const bsh = [el('pf-sh pf-b', back), el('pf-sh pf-a', back)]; // arka yüz aynalı: sol sınır sağda
+    anims.push(seg.animate(angles[i].map((a, k) => ({ transform: `rotateY(${(a - (i ? angles[i - 1][k] : 0)).toFixed(3)}deg)` })), timing));
+    // gölge dilim sınırlarında komşuyla aynı değerde: dilim çizgisi görünmez, kâğıt tek parça kıvrılır
+    const lift = (j: number, k: number) => Math.sin((Math.abs(angles[j][k]) * Math.PI) / 180);
+    [[Math.max(0, i - 1), i / N], [Math.min(N - 1, i + 1), (i + 1) / N]].forEach(([j, x], side) => {
+      const v = (k: number) => (lift(i, k) + lift(j, k)) / 2;
+      anims.push(fsh[side].animate(angles[i].map((_, k) => ({ opacity: (v(k) * (0.46 - 0.2 * x)).toFixed(3) })), timing));
+      anims.push(bsh[side].animate(angles[i].map((_, k) => ({ opacity: (v(k) * (0.5 - 0.3 * x)).toFixed(3) })), timing));
+    });
+    for (const f of [front, back]) anims.push(f.animate(angles[i].map((_, k) => ({ opacity: fade(k / STEPS).toFixed(3) })), timing));
+    parent = seg;
   }
-  const flex = Math.sin(Math.PI * Math.min(1, p * 1.1));
-  F.ushade.style.opacity = (0.35 + 0.65 * flex).toFixed(3);
-  F.fshade.style.opacity = '1';
-  F.wrap.style.filter = `drop-shadow(${(-8 * flex).toFixed(1)}px ${(4 * flex).toFixed(1)}px ${(14 * flex + 4).toFixed(1)}px rgba(60,10,50,${(0.18 + 0.22 * flex).toFixed(3)}))`;
-  // katlanan parça cildin ötesine (menünün üstüne) geçerken söner
-  F.wrap.style.opacity = p > 0.72 ? Math.max(0, (1 - p) / 0.28).toFixed(3) : '1';
+  for (const c of copies) withScroll(c, scrollTop);
+  // alttaki sayfaya düşen gölge, yaprağın serbest kenarının izdüşümünü izler
+  anims.push(cast.animate(angles[0].map((_, k) => {
+    let x = 0; for (let i = 0; i < N; i++) x += sw * Math.cos((angles[i][k] * Math.PI) / 180);
+    const m = Math.abs(angles[N >> 1][k]);
+    return { transform: `translateX(${Math.max(0, x).toFixed(1)}px)`, opacity: Math.sin((m * Math.PI) / 180).toFixed(3) };
+  }), timing));
+  return anims;
 }
-
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 /** New page DOM'a yerleşince (useLayoutEffect) çağrılır: animasyonu oynatır. */
 export function playPageTurn() {
   const snap = pending;
   pending = null;
-  const page = document.querySelector<HTMLElement>('.cb-scroll');
-  if (page) page.scrollTop = 0;
+  const page = document.querySelector<HTMLElement>('.cb-right .cb-scroll');
+  if (page) page.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   if (!snap) return;
   const host = document.querySelector<HTMLElement>('.cb-right');
-  if (!host) return;
+  const stage = document.querySelector('.cb-stage');
+  if (!host || !stage) return;
   const rect = host.getBoundingClientRect();
-  const radius = getComputedStyle(host).borderRadius || '20px';
-  const narrow = innerWidth < 761;
-  const dur = narrow ? 780 : 950;
-  crystal.pulse(snap.dir);
-  pageFlip(dur / 1000);
-  const fresh = cloneHost(host);
-  // ileri: üstte eski sayfa katlanıp gider, altta yeni sayfa açılır. Back: aynı hareketin tersi — yeni sayfa katlı hâlden açılıp eski sayfanın üstüne kapanır.
-  const F = snap.dir > 0 ? buildFold(rect, radius, snap.tpl, snap.scrollTop, fresh, 0) : buildFold(rect, radius, fresh, 0, snap.tpl, snap.scrollTop);
-  host.classList.add('cl-hide');
-  const t0 = performance.now();
-  let raf = 0;
-  const finish = () => { cancelAnimationFrame(raf); F.under.remove(); F.top.remove(); F.wrap.remove(); host.classList.remove('cl-hide'); running = null; };
+  const radius = getComputedStyle(host).borderTopRightRadius || '20px';
+  const dur = innerWidth < 761 ? 820 : 1050;
+  const root = el('pf-root', stage, `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`);
+  root.setAttribute('aria-hidden', 'true');
+  // yeni sayfa hazır olana kadar eski sayfa yerinde durur (boş / "Opening…" karesi görünmez)
+  const hold = el('pf-hold', root, `border-radius:${radius}`);
+  const old = snap.tpl.cloneNode(true) as HTMLElement;
+  hold.appendChild(old); withScroll(old, snap.scrollTop);
+  let timer = 0, anims: Animation[] = [], done = false;
+  const finish = () => { if (done) return; done = true; clearTimeout(timer); anims.forEach((a) => a.cancel()); root.remove(); crystal.hold(false); if (running === finish) running = null; };
   running = finish;
-  const step = (now: number) => {
-    const t = Math.min(1, (now - t0) / dur);
-    const e = easeInOut(t);
-    poseFold(F, snap.dir > 0 ? e : 1 - e);
-    if (t < 1) raf = requestAnimationFrame(step); else finish();
+  crystal.hold(true);
+  const t0 = performance.now();
+  const start = () => {
+    if (done) return;
+    if (host.querySelector('.cr-loading') && performance.now() - t0 < 900) { timer = window.setTimeout(start, 40); return; }
+    pageFlip(dur / 1000);
+    const forward = snap.dir > 0;
+    // ileri: yaprak = eski sayfa, altta canlı yeni sayfa. Geri: yaprak = yeni sayfa, altta eski sayfa.
+    const leafPage = forward ? snap.tpl : cloneHost(host);
+    if (forward) hold.remove();
+    anims = turnLeaf(root, leafPage, forward ? snap.scrollTop : 0, snap.dir, rect.width, radius, dur);
+    anims[0].onfinish = () => {
+      if (forward) return finish();
+      // geri: kapanan yaprak canlı sayfaya yumuşakça karışır
+      hold.remove();
+      const f = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+      f.onfinish = finish; anims.push(f);
+    };
   };
-  poseFold(F, snap.dir > 0 ? 0 : 1);
-  raf = requestAnimationFrame(step);
+  timer = window.setTimeout(start, 30);
 }

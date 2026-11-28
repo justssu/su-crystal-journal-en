@@ -1,6 +1,8 @@
 // Turkish UI dictionary: English UI text (exact, trimmed) → Turkish. Used by src/lib/i18n.ts when the TR button is on.
 // Add new UI strings here when you add English text to the app.
 export const TR: Record<string, string> = {
+  'Undo (Ctrl+Z / ⌘Z)': 'Geri al (Ctrl+Z / ⌘Z)',
+  'Redo (Ctrl+Shift+Z / ⇧⌘Z)': 'Yinele (Ctrl+Shift+Z / ⇧⌘Z)',
 "Images": "Görseller",
 "Videos": "Videolar",
 "Posts": "Gönderiler",

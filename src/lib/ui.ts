@@ -1,3 +1,4 @@
+import { recordPrefs } from './undo';
 // Home özelleştirmesi (profiles.ui_prefs): kart başlıkları, göster/gizle, Boston saati. Cihazlar arasında eşitlenir.
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -41,10 +42,11 @@ export const bostonDay = (d: Date) => new Intl.DateTimeFormat('en-US', { timeZon
 let prefsChain: Promise<unknown> = Promise.resolve();
 export function usePrefsWriter() {
   const qc = useQueryClient();
-  return (f: (ui: UiPrefs) => UiPrefs) => {
+  return (f: (ui: UiPrefs) => UiPrefs, record = true) => {
     const cur = qc.getQueryData<Profile>(['profile']);
     if (!cur) return;
     const next = f(cur.ui_prefs ?? {});
+    if (record) recordPrefs(cur.ui_prefs ?? {}, next);
     prefsSync.version++;
     qc.setQueryData<Profile>(['profile'], { ...cur, ui_prefs: next });
     prefsSync.pending++;

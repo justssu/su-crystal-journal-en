@@ -70,6 +70,7 @@ function ItemView({ it, edit, patch, remove, onLink, onRename }: { it: CanvasIte
   const [live, setLive] = useState<Partial<CanvasItem> | null>(null);
   const v = { ...it, ...live };
   const [text, setText] = useState(it.text ?? '');
+  useEffect(() => { setText(it.text ?? ''); }, [it.text]); // undo / başka cihazdan gelen metin
   const tm = useRef<number>();
   useEffect(() => { setText(it.text ?? ''); }, [it.text]);
   useEffect(() => { setLive(null); }, [it.x, it.y, it.w, it.h]);

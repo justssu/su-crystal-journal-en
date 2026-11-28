@@ -213,6 +213,7 @@ export default function Home() {
   };
   return (
     <>
+      <PresetBar editing={edit.on} />
       <section className="glass hero cr-hero" data-glass="window">
         <div className="hero-main">
           <div className="hero-top"><h1 className="cr-date">{formatLong(today)}</h1>
@@ -242,7 +243,6 @@ export default function Home() {
         <HeroArt />
       </section>
 
-      <PresetBar editing={edit.on} />
       <Sortable ids={lay.items.map((i) => i.id)} onMove={lay.move} disabled={!edit.on}>
         <div className="home-grid hg">
           {lay.items.map((it) => {

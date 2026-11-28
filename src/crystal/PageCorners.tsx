@@ -29,7 +29,7 @@ export function PageCorners() {
   useEffect(() => {
     let acc = 0, last = 0, until = 0;
     const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 1.6) return;
+      if (e.ctrlKey || (window.visualViewport?.scale ?? 1) > 1.02 || document.documentElement.classList.contains('editing') || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 1.6) return;
       const now = performance.now();
       if (now < until || blocked(e.target)) return;
       if (now - last > 220) acc = 0;
