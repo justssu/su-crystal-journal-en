@@ -1,7 +1,6 @@
-// Gerçekçi sayfa çevirme: ciltten (sol kenar) dönen, kıvrılan kâğıt yaprak.
-// İleri: eski sayfa sağ kenarından kalkıp sola döner, altında yeni sayfa açılır. Geri: sayfa soldan gelip sağa kapanır.
-// Yaprak dikey dilimlerden oluşur (serbest kenar önde gider → kâğıt kıvrılır). Yalnız transform/opacity + Web Animations:
-// yeni sayfa çizilirken bile animasyon takılmaz. Hareketi azalt / sade modda kapalı.
+// Sayfa çevirme: kâğıdın kıvrılan kenarı sayfa boyunca yürür (e-kitaplardaki gibi, düz ve net).
+// İleri: kıvrım sağdan sola gider, altından yeni sayfa açılır. Geri: kıvrım soldan sağa gelir, önceki sayfa serilir.
+// Tek kopya + yalnız transform/opacity (Web Animations): 3B dönüşüm, maske, clip-path yok → Safari'de titremez.
 import { crystal } from './scene';
 import { pageFlip } from './sound';
 import { NAV, isActive } from './Nav';
@@ -82,65 +81,37 @@ export function installPageTurn() {
   });
 }
 
-// ── kıvrılan yaprak ──
-const clamp = (x: number) => Math.min(1, Math.max(0, x));
-const ease = (t: number) => 0.5 - Math.cos(Math.PI * t) / 2;
+// ── kıvrılan sayfa ──
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const el = (cls: string, parent: Element, css = '') => { const d = document.createElement('div'); d.className = cls; if (css) d.style.cssText = css; parent.appendChild(d); return d; };
 function withScroll(c: HTMLElement, top: number) { const s = c.querySelector<HTMLElement>('.cb-clone-scroll'); if (s) s.scrollTop = top; }
 
-const STEPS = 48, LAG = 0.22;
+const STEPS = 60;
 
-/** Yaprağı kurar ve oynatır. dir 1: 0° → -180° (sola). dir -1: -180° → 0° (sağa). */
-function turnLeaf(root: HTMLElement, page: HTMLElement, scrollTop: number, dir: 1 | -1, W: number, radius: string, dur: number): Animation[] {
-  const N = innerWidth < 761 ? 6 : 9;
-  const sw = W / N;
-  const cast = el('pf-cast', el('pf-clip', root, `border-radius:${radius}`));
-  const leaf = el('pf-leaf', root);
-  // dilim açıları: serbest kenar önde gider, cilt tarafı arkadan gelir
-  const angles: number[][] = Array.from({ length: N }, () => []);
+/** Yaprağı kurar ve oynatır. dir 1: kıvrım W → 0 (sola). dir -1: 0 → W (sağa). */
+function turnLeaf(root: HTMLElement, page: HTMLElement, scrollTop: number, dir: 1 | -1, W: number, dur: number): Animation[] {
+  const clip = el('pf-clip', root), inner = el('pf-inner', clip);
+  inner.appendChild(page); withScroll(page, scrollTop);
+  const cast = el('pf-cast', root), lift = el('pf-lift', root), curl = el('pf-curl', root);
+  const max = Math.min(W * 0.2, 230);
+  curl.style.width = `${max}px`;
+  const frames: { x: number; w: number; s: number }[] = [];
   for (let k = 0; k <= STEPS; k++) {
-    const t = k / STEPS;
-    for (let i = 0; i < N; i++) {
-      const q = ease(clamp((t - LAG * (1 - i / (N - 1))) / (1 - LAG)));
-      angles[i].push(-180 * (dir > 0 ? q : 1 - q));
-    }
+    const e = ease(k / STEPS), p = dir > 0 ? e : 1 - e;
+    const s = Math.sin(Math.PI * p);
+    // kıvrım sayfanın biraz dışında biter: son karede iz kalmaz
+    frames.push({ x: W - (W + 2) * p, w: max * Math.pow(Math.max(0, s), 0.7), s });
   }
-  // ilk ve son %14'te yaprak menü sayfasının üstünde belirir / söner
-  const fade = (t: number) => (dir > 0 ? clamp((1 - t) / 0.14) : clamp(t / 0.14));
   const timing: KeyframeAnimationOptions = { duration: dur, easing: 'linear', fill: 'both' };
-  const anims: Animation[] = [];
-  let parent: HTMLElement = leaf;
-  const copies: HTMLElement[] = [];
-  for (let i = 0; i < N; i++) {
-    const seg = el('pf-seg', parent, `left:${i ? sw : 0}px;width:${sw}px`);
-    const last = i === N - 1;
-    const round = last ? `border-radius:0 ${radius} ${radius} 0;` : '';
-    const front = el('pf-face pf-front', seg, `${round}width:${sw + (last ? 0 : 1)}px`);
-    const copy = (i ? page.cloneNode(true) : page) as HTMLElement;
-    copy.style.cssText = `position:absolute;top:0;left:${-i * sw}px;width:${W}px;height:100%;right:auto;bottom:auto`;
-    front.appendChild(copy); copies.push(copy);
-    const fsh = [el('pf-sh pf-a', front), el('pf-sh pf-b', front)];
-    const back = el('pf-face pf-back', seg, `${round}width:${sw + (last ? 0 : 1)}px`);
-    const bsh = [el('pf-sh pf-b', back), el('pf-sh pf-a', back)]; // arka yüz aynalı: sol sınır sağda
-    anims.push(seg.animate(angles[i].map((a, k) => ({ transform: `rotateY(${(a - (i ? angles[i - 1][k] : 0)).toFixed(3)}deg)` })), timing));
-    // gölge dilim sınırlarında komşuyla aynı değerde: dilim çizgisi görünmez, kâğıt tek parça kıvrılır
-    const lift = (j: number, k: number) => Math.sin((Math.abs(angles[j][k]) * Math.PI) / 180);
-    [[Math.max(0, i - 1), i / N], [Math.min(N - 1, i + 1), (i + 1) / N]].forEach(([j, x], side) => {
-      const v = (k: number) => (lift(i, k) + lift(j, k)) / 2;
-      anims.push(fsh[side].animate(angles[i].map((_, k) => ({ opacity: (v(k) * (0.46 - 0.2 * x)).toFixed(3) })), timing));
-      anims.push(bsh[side].animate(angles[i].map((_, k) => ({ opacity: (v(k) * (0.5 - 0.3 * x)).toFixed(3) })), timing));
-    });
-    for (const f of [front, back]) anims.push(f.animate(angles[i].map((_, k) => ({ opacity: fade(k / STEPS).toFixed(3) })), timing));
-    parent = seg;
-  }
-  for (const c of copies) withScroll(c, scrollTop);
-  // alttaki sayfaya düşen gölge, yaprağın serbest kenarının izdüşümünü izler
-  anims.push(cast.animate(angles[0].map((_, k) => {
-    let x = 0; for (let i = 0; i < N; i++) x += sw * Math.cos((angles[i][k] * Math.PI) / 180);
-    const m = Math.abs(angles[N >> 1][k]);
-    return { transform: `translateX(${Math.max(0, x).toFixed(1)}px)`, opacity: Math.sin((m * Math.PI) / 180).toFixed(3) };
-  }), timing));
-  return anims;
+  const run = (n: HTMLElement, f: (q: (typeof frames)[number]) => Keyframe) => n.animate(frames.map(f), timing);
+  const o = (v: number) => Math.min(1, v * 1.6).toFixed(3);
+  return [
+    run(clip, (q) => ({ transform: `translate3d(${(q.x - W).toFixed(2)}px,0,0)` })),
+    run(inner, (q) => ({ transform: `translate3d(${(W - q.x).toFixed(2)}px,0,0)` })),
+    run(curl, (q) => ({ transform: `translate3d(${(q.x - q.w).toFixed(2)}px,0,0) scaleX(${(q.w / max).toFixed(4)})`, opacity: o(q.s * 3) })),
+    run(cast, (q) => ({ transform: `translate3d(${q.x.toFixed(2)}px,0,0)`, opacity: o(q.s) })),
+    run(lift, (q) => ({ transform: `translate3d(${(q.x - q.w - 70).toFixed(2)}px,0,0)`, opacity: o(q.s) })),
+  ];
 }
 
 /** New page DOM'a yerleşince (useLayoutEffect) çağrılır: animasyonu oynatır. */
@@ -154,12 +125,12 @@ export function playPageTurn() {
   const stage = document.querySelector('.cb-stage');
   if (!host || !stage) return;
   const rect = host.getBoundingClientRect();
-  const radius = getComputedStyle(host).borderTopRightRadius || '20px';
-  const dur = innerWidth < 761 ? 820 : 1050;
-  const root = el('pf-root', stage, `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`);
+  const radius = getComputedStyle(host).borderRadius || '20px';
+  const dur = innerWidth < 761 ? 620 : 760;
+  const root = el('pf-root', stage, `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;border-radius:${radius}`);
   root.setAttribute('aria-hidden', 'true');
   // yeni sayfa hazır olana kadar eski sayfa yerinde durur (boş / "Opening…" karesi görünmez)
-  const hold = el('pf-hold', root, `border-radius:${radius}`);
+  const hold = el('pf-hold', root);
   const old = snap.tpl.cloneNode(true) as HTMLElement;
   hold.appendChild(old); withScroll(old, snap.scrollTop);
   let timer = 0, anims: Animation[] = [], done = false;
@@ -175,12 +146,12 @@ export function playPageTurn() {
     // ileri: yaprak = eski sayfa, altta canlı yeni sayfa. Geri: yaprak = yeni sayfa, altta eski sayfa.
     const leafPage = forward ? snap.tpl : cloneHost(host);
     if (forward) hold.remove();
-    anims = turnLeaf(root, leafPage, forward ? snap.scrollTop : 0, snap.dir, rect.width, radius, dur);
+    anims = turnLeaf(root, leafPage, forward ? snap.scrollTop : 0, snap.dir, rect.width, dur);
     anims[0].onfinish = () => {
       if (forward) return finish();
-      // geri: kapanan yaprak canlı sayfaya yumuşakça karışır
+      // geri: serilen sayfa canlı sayfaya yumuşakça karışır
       hold.remove();
-      const f = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+      const f = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' });
       f.onfinish = finish; anims.push(f);
     };
   };

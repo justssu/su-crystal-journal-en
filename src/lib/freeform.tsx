@@ -115,12 +115,12 @@ export function spanFor(w: number, g: { cols: number; gap: number; colW: number 
 }
 export function paintBox(el: HTMLElement, b: Box | undefined, wideNow = wide()) {
   const t = sizeTarget(el);
-  if (t !== el) { el.classList.remove('fx-w', 'fx-h', 'fx-span'); el.style.removeProperty('--fx-w'); el.style.removeProperty('--fx-h'); el.style.removeProperty('--fx-span'); }
+  if (t !== el && /\bfx-(w|h|span)\b/.test(el.className)) { el.classList.remove('fx-w', 'fx-h', 'fx-span'); el.style.removeProperty('--fx-w'); el.style.removeProperty('--fx-h'); el.style.removeProperty('--fx-span'); }
   const hh = wideNow ? b?.h : b?.mh;
   const useW = wideNow && !!b?.w, useH = !!hh;
   const g = useW ? gridInfo(t.parentElement) : null;
   t.classList.toggle('fx-span', !!g); t.classList.toggle('fx-w', useW && !g); t.classList.toggle('fx-h', useH);
-  el.classList.remove('fx-m'); el.classList.toggle('fx-hide', !!b?.hide);
+  el.classList.toggle('fx-hide', !!b?.hide);
   if (g) t.style.setProperty('--fx-span', String(spanFor(b!.w!, g))); else t.style.removeProperty('--fx-span');
   if (useW && !g) t.style.setProperty('--fx-w', `${b!.w}px`); else t.style.removeProperty('--fx-w');
   if (useH) t.style.setProperty('--fx-h', `${hh}px`); else t.style.removeProperty('--fx-h');

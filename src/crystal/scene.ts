@@ -120,7 +120,7 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
     g.generateMipmap(g.TEXTURE_2D);
-    loaded = true; lastGood = curBg; layout(); wake();
+    loaded = true; lastGood = curBg; calmSig = ''; layout(); wake();
   };
   // a broken custom URL (e.g. an expired link) never replaces a picture that is already showing; castle only if nothing loaded yet
   image.onerror = () => { if (custom) { if (!loaded) loadBg(null); else { curBg = lastGood; const r = document.documentElement, c = lastGood !== DEF; custom = c; r.classList.toggle('has-bg', c); if (c) r.style.setProperty('--bg-img', `url("${lastGood}")`); else r.style.removeProperty('--bg-img'); } return; } document.documentElement.classList.replace('gl', 'no-gl'); };
@@ -149,6 +149,7 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
 
   let scrollUntil = 0, raf = 0, lastFrame = 0, running = true, ready = false, lastInput = performance.now();
   const t0 = performance.now();
+  let shownT = 0, calmSig = '';
 
   function measure() {
     const els = document.querySelectorAll<HTMLElement>('[data-glass]');
@@ -188,17 +189,22 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
     const still = reduce();
     // etkileşim yokken (8 sn) kare hızı yarıya iner: pil ve ısı tasarrufu
     const fps = coarse ? 24 : 30;
-    // sürükleme, düzenleme ve sayfa çevirme sırasında her karede çizilir (cam DOM'un gerisinde kalmaz)
-    const busy = crystal.turning || document.documentElement.classList.contains('editing');
-    if (!still && !force && !busy && now >= scrollUntil && now - lastFrame < 1000 / fps - 2) { raf = requestAnimationFrame(frame); return; }
+    // düzenleme modunda sahne donar: ışık ve parıltı durur, yalnız bir cam yer/boyut değiştirince aynı karede yeniden çizilir
+    const calm = document.documentElement.classList.contains('editing');
+    if (!still && !force && !calm && !crystal.turning && now >= scrollUntil && now - lastFrame < 1000 / fps - 2) { raf = requestAnimationFrame(frame); return; }
     lastFrame = now;
     if (!loaded) return;
-    const t = (now - t0) / 1000;
-    light.x += (light.tx - light.x) * 0.12; light.y += (light.ty - light.y) * 0.12;
-    if (coarse && !still) { light.tx = innerWidth * (0.5 + 0.35 * Math.sin(t * 0.25)); light.ty = innerHeight * (0.15 + 0.1 * Math.cos(t * 0.31)); }
+    if (!calm) { shownT = (now - t0) / 1000; light.x += (light.tx - light.x) * 0.12; light.y += (light.ty - light.y) * 0.12; }
+    const t = shownT;
+    if (coarse && !still && !calm) { light.tx = innerWidth * (0.5 + 0.35 * Math.sin(t * 0.25)); light.ty = innerHeight * (0.15 + 0.1 * Math.cos(t * 0.31)); }
     const g = gl!;
     // cam
     const n = measure();
+    if (calm) {
+      const sig = `${n}|${W}x${H}|${curBg}|${rects.subarray(0, n * 4).join()}|${clips.subarray(0, n * 4).join()}|${maps.subarray(0, n * 4).join()}`;
+      if (!force && sig === calmSig) { raf = requestAnimationFrame(frame); return; }
+      calmSig = sig;
+    } else calmSig = '';
     g.viewport(0, 0, W, H);
     g.useProgram(glassP);
     g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, tex); g.uniform1i(gu.sky, 0);
@@ -211,7 +217,7 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
     if (!ready) { ready = true; requestAnimationFrame(() => document.documentElement.classList.add('gl-ready')); }
     const settling = Math.abs(light.tx - light.x) + Math.abs(light.ty - light.y) > 0.5;
     const active = performance.now() - lastInput < 2500;
-    if ((!still && active) || crystal.turning || settling) raf = requestAnimationFrame(frame);
+    if (calm || (!still && active) || crystal.turning || settling) raf = requestAnimationFrame(frame);
   }
   wake = () => { if (!raf && running) raf = requestAnimationFrame(frame); };
   poke = () => { lastInput = performance.now(); wake(); };
@@ -223,6 +229,8 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
   const ro = new ResizeObserver(() => wake());
   const mo = new MutationObserver(() => { for (const el of document.querySelectorAll('[data-glass]')) ro.observe(el); wake(); });
   mo.observe(document.body, { childList: true, subtree: true });
+  const modeObs = new MutationObserver(() => wake());
+  modeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   // kaydırırken kare hızı sınırı yok: cam levhalar DOM ile aynı karede ölçülür/çizilir (60 fps içerik, 30 fps cam titremesi olmaz)
   const onScroll = () => { lastInput = performance.now(); scrollUntil = lastInput + 220; wake(); };
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
@@ -238,6 +246,6 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
   return () => {
     running = false; cancelAnimationFrame(raf);
     removeEventListener('pointermove', onMove); removeEventListener('resize', onResize); vv?.removeEventListener('resize', onResize);
-    document.removeEventListener('visibilitychange', onVis); document.removeEventListener('scroll', onScroll, true); ro.disconnect(); mo.disconnect();
+    document.removeEventListener('visibilitychange', onVis); document.removeEventListener('scroll', onScroll, true); ro.disconnect(); mo.disconnect(); modeObs.disconnect();
   };
 }

@@ -108,7 +108,7 @@ function useSparkle() {
     // kristal kartlarda ışık fareyi izler (yalnız CSS değişkeni; yeniden çizim ucuz)
     let last: HTMLElement | null = null;
     const glow = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse' || document.documentElement.classList.contains('editing')) return;
       const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('.glass') ?? null;
       if (last && last !== el) { last.style.removeProperty('--mx'); last.style.removeProperty('--my'); }
       last = el;

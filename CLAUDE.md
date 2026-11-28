@@ -70,7 +70,8 @@ English-only copy of the Turkish crystal journal (`~/Desktop/Su Kristal Defter`)
 - NFT images are stored in this site: `public/nft/full/` (full resolution; files above 4K capped at 3840 px) and `public/nft/thumb/` (480 px), paths in `collections.json` (`lf`, `lt`), made by `scripts/fetch_nft_images.py` (re-run to add new artworks). `useNfts` swaps them in (`thumb`, `full`); the remote originals stay for Save original / share. The service worker keeps every viewed image on the device (cache-first `su-img-v1`, also storage images keyed without their token).
 
 ## Page turn, zoom, free layout v2, undo
-- Page turn (`src/crystal/pageTurn.ts`): segmented 3D leaf hinged at the spine (forward = right→left, back = left→right), Web Animations, transform/opacity only. Do not re-add page entrance animations on `.main > *`.
+- Page turn (`src/crystal/pageTurn.ts`): flat travelling paper curl (forward = right→left, back = left→right), one clone, 2D transform/opacity only (a segmented 3D leaf was rejected as ugly).
+- Edit mode is calm: no animations/blur (`html.editing` rules at the end of crystal.css), WebGL frozen and redrawn only when a slab moves. Do not re-add page entrance animations on `.main > *`.
 - Zoom never changes the look: no `html.zm` / CSS-glass fallback; the WebGL scene is not resized while pinch-zoomed.
 - Free layout: stable box keys (`hero`, `ed:<id>`; old heading keys still read), resize from every edge/corner, auto-scroll while dragging, Alt = no snapping. The edit overlay lives inside `.free-wrap` (scrolls with the page).
 - Edit mode undo/redo: `src/lib/undo.ts` (⌘/Ctrl+Z, ⇧⌘Z / Ctrl+Y, bar buttons).

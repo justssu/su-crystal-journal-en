@@ -1988,24 +1988,17 @@ body.fx-dragging .fx-grip { cursor: grabbing; }
 .lb .lb-info .muted, .lb .lb-info .small { color: #4A2440 !important; }
 .lb .lb-stage { background: rgba(255,255,255,.14); border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
 
-/* ═══ Sayfa çevirme v6: ciltten dönen, kıvrılan yaprak (pageTurn.ts) ═══ */
-.pf-root { position: fixed; pointer-events: none; z-index: 24; perspective: 2600px; perspective-origin: 0 50%; }
+/* ═══ Sayfa çevirme v7: yürüyen kâğıt kıvrımı (pageTurn.ts) ═══ */
+.pf-root { position: fixed; pointer-events: none; z-index: 24; overflow: hidden; isolation: isolate; }
 .pf-hold, .pf-clip { position: absolute; inset: 0; overflow: hidden; }
-.pf-hold, .pf-front { background: linear-gradient(160deg, #fff9fd, #ffeef8 55%, #f5edff); }
-.pf-hold > .cb-clone { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.pf-leaf { position: absolute; inset: 0; transform-style: preserve-3d; }
-.pf-seg { position: absolute; top: 0; height: 100%; transform-origin: 0 50%; transform-style: preserve-3d; }
-.pf-face { position: absolute; top: 0; left: 0; height: 100%; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.pf-face > .cb-clone { display: flex; flex-direction: column; }
-.pf-back { transform: rotateY(180deg); background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(212,42,134,.09) 31px 32px), linear-gradient(90deg, #fff6fb, #f3ebff); }
-/* arka yüz dilimin diğer kenarından bakar: 1px bindirme solda kalır */
-.pf-back { left: auto; right: 0; }
-.pf-sh { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-.pf-sh { background: rgb(80,16,70); }
-.pf-sh.pf-a { -webkit-mask-image: linear-gradient(90deg, #000, transparent); mask-image: linear-gradient(90deg, #000, transparent); }
-.pf-sh.pf-b { -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000); }
-.pf-cast { position: absolute; top: 0; bottom: 0; left: 0; width: 150px; opacity: 0; background: linear-gradient(90deg, rgba(60,10,50,.38), rgba(60,10,50,.12) 40%, transparent); }
-.pf-root .main > *, .pf-root .home-grid > *, .pf-root * { animation: none !important; transition: none !important; }
+.pf-hold, .pf-inner { position: absolute; inset: 0; background: linear-gradient(160deg, #fff9fd, #ffeef8 55%, #f5edff); }
+.pf-hold > .cb-clone, .pf-inner > .cb-clone { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.pf-curl, .pf-cast, .pf-lift { position: absolute; top: 0; bottom: 0; left: 0; opacity: 0; transform-origin: 0 50%; }
+/* kıvrımın arka yüzü: silindir gibi ışık alan inci kâğıt */
+.pf-curl { background: linear-gradient(90deg, #e9d3e6 0%, #fdf4fb 18%, #ffffff 42%, #fbeef8 62%, #e6cbe2 84%, #c9a5c6 100%); box-shadow: inset 1px 0 0 #fff; }
+.pf-cast { width: 90px; background: linear-gradient(90deg, rgba(70,14,60,.30), rgba(70,14,60,.09) 45%, rgba(70,14,60,0)); }
+.pf-lift { width: 70px; background: linear-gradient(90deg, rgba(70,14,60,0), rgba(70,14,60,.16)); }
+.pf-root * { animation: none !important; transition: none !important; }
 
 /* ═══ Titremesiz sayfa: giriş kayması yok, kaydırma çubuğu yeri sabit ═══ */
 .main > *:not(.utilbar) { animation: none; }
@@ -2032,3 +2025,10 @@ body.fx-dragging .main.fx-free .fx-abs.fx-active { transition: none; z-index: 3;
   .fx-rs-l { left: -14px; width: 28px; } .fx-rs-t { top: -14px; height: 28px; }
   .fx-rs.fx-rs-tl { left: -16px; top: -16px; } .fx-rs.fx-rs-tr { right: -16px; top: -16px; } .fx-rs.fx-rs-bl { left: -16px; bottom: -16px; }
 }
+
+/* ═══ Düzenleme modu: tam sabit ekran (titreme yok) ═══
+   Safari'de hareket eden süsler ve bulanık katmanlar düzenlerken simgeleri titretip kaybettiriyordu. */
+html.editing *, html.editing *::before, html.editing *::after { animation: none !important; transition: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.editing .cr-spark, html.editing .cr-petal, html.editing .cr-bfly, html.editing .cr-burst, html.editing .cb-corner { display: none !important; }
+html.editing .cr-nav a svg { filter: none !important; }
+html.editing .cr-nav a:hover { transform: none !important; }
