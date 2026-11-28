@@ -115,11 +115,12 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
     g.generateMipmap(g.TEXTURE_2D);
-    loaded = true; layout(); wake();
+    loaded = true; lastGood = curBg; layout(); wake();
   };
-  image.onerror = () => { if (custom) { loadBg(null); return; } document.documentElement.classList.replace('gl', 'no-gl'); };
+  // a broken custom URL (e.g. an expired link) never replaces a picture that is already showing; castle only if nothing loaded yet
+  image.onerror = () => { if (custom) { if (!loaded) loadBg(null); else { curBg = lastGood; const r = document.documentElement, c = lastGood !== DEF; custom = c; r.classList.toggle('has-bg', c); if (c) r.style.setProperty('--bg-img', `url("${lastGood}")`); else r.style.removeProperty('--bg-img'); } return; } document.documentElement.classList.replace('gl', 'no-gl'); };
   const DEF = `${import.meta.env.BASE_URL}arkaplan.webp`;
-  let curBg = '';
+  let curBg = '', lastGood = '';
   loadBg = (url) => {
     const want = url || DEF;
     if (want === curBg) return;
@@ -131,7 +132,8 @@ export function startCrystal(canvas: HTMLCanvasElement): () => void {
     image.src = want; setFocus();
   };
   if (pendingBg !== undefined) loadBg(pendingBg);
-  else if (getPref('bgCustom', '0') === '1') setTimeout(() => { if (!curBg) loadBg(null); }, 3500);
+  // custom background expected: wait for it; castle only if none arrived (module-level pendingBg, so a re-mounted scene can't override it)
+  else if (getPref('bgCustom', '0') === '1') setTimeout(() => { if (running && pendingBg === undefined) loadBg(null); }, 3500);
   else loadBg(null);
 
   // ışık: fareyi yumuşakça izler; dokunmatikte yavaşça döner

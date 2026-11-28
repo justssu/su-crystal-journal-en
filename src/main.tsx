@@ -34,9 +34,11 @@ const IdeasPage = lazy(() => import('./pages/Ideas'));
 import { applySimple } from './lib/prefs';
 import { startAutoIcons } from './lib/autoIcons';
 import { startI18n } from './lib/i18n';
+import { bootBackground } from './crystal/look';
 applySimple();
 startAutoIcons();
 startI18n();
+void bootBackground();
 const NftCollectionsPage = lazy(() => import('./pages/NftCollections'));
 const ProjectWorkspace = lazy(() => import('./pages/project/Workspace'));
 const OpportunitiesPage = lazy(() => import('./pages/Opportunities'));
@@ -116,7 +118,7 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PersistQueryClientProvider client={queryClient} persistOptions={{ persister: idbPersister(), maxAge: 7 * 24 * 3600_000, buster: 'v1',
-      dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && !['signed', 'search', 'weather', 'backups'].includes(String(q.queryKey[0])) } }}>
+      dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && !['signed', 'search', 'weather', 'backups', 'look', 'bg-gallery'].includes(String(q.queryKey[0])) } }}>
       <ToastProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
           <CrystalCanvas />

@@ -35,7 +35,7 @@ export default function CommonGallery() {
   };
   const lp = useListPrefs('gallery', 'date');
   const reorder = useReorder('files', [['files']]);
-  const list = useMemo(() => sortList((files.data ?? []).filter((f) => visual(f) && (!kind || kind === 'nft' || f.mime.startsWith(kind)) &&
+  const list = useMemo(() => sortList((files.data ?? []).filter((f) => visual(f) && (!kind || kind === 'nft' || (kind === 'projects' ? projOf(f.id).length > 0 : kind === 'journal' ? usedIn(f.id).journal : kind === 'posts' ? usedIn(f.id).post : f.mime.startsWith(kind))) &&
     (!proj || (proj === 'none' ? projOf(f.id).length === 0 : projOf(f.id).includes(proj)))), lp.mode, { date: (f) => f.created_at, desc: true, name: (f) => f.title }), [files.data, links.data, proj, kind, lp.mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((i) => i !== id) : [...x, id]));
@@ -58,7 +58,7 @@ export default function CommonGallery() {
           {projects.data?.map((p) => <option key={p.id} value={p.id}>{p.icon ?? '✦'} {p.title}</option>)}
         </select>
         <SortPicker id="gsort" mode={lp.mode} onChange={lp.setMode} options={['manual', 'date', 'name']} />
-        <div className="seg">{[['', 'All'], ['image/', 'Image'], ['video/', 'Video'], ['nft', 'NFT artworks']].map(([k, l]) => <button type="button" key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}</div>
+        <div className="seg">{[['', 'All'], ['image/', 'Images'], ['video/', 'Videos'], ['projects', 'Projects'], ['journal', 'Journal'], ['posts', 'Posts'], ['nft', 'NFT artworks']].map(([k, l]) => <button type="button" key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}</div>
         <button type="button" className={`btn ${selMode ? 'btn-primary' : 'btn-glass'}`} onClick={() => (selMode ? endSel() : setSelMode(true))}><CheckSquare size={15} />{selMode ? 'Done selecting' : 'Select'}</button>
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => input.current?.click()}><Upload size={15} />{busy ? 'Loading…' : 'Upload from device'}</button>
         <input ref={input} id="cg-in" type="file" multiple hidden accept="image/*,video/*" onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />

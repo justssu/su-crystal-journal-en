@@ -1,5 +1,5 @@
 import { CanvasLayer, ContextMenuLayer } from './FreeCanvas';
-import { BoxOverlay, useFreeformEngine } from '../lib/freeform';
+import { BoxOverlay, FreeControls, useFreeformEngine } from '../lib/freeform';
 import { LangToggle } from './LangToggle';
 import { Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -176,8 +176,8 @@ function ShellInner() {
           <div className="cb-scroll">
             <div className="free-wrap">
               <EditBar />
-              <main className="main"><Suspense fallback={<span className="cr-loading">Opening…</span>}><Outlet /></Suspense></main>
-              <CanvasLayer />
+              <FreeControls />
+              <main className="main"><Suspense fallback={<span className="cr-loading">Opening…</span>}><Outlet /></Suspense><CanvasLayer /></main>
             </div>
           </div>
           <PageCorners />

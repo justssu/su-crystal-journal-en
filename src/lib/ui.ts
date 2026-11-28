@@ -11,6 +11,9 @@ export interface NavRef { kind: 'page' | 'project' | 'artwork' | 'tag' | 'opport
 export interface UiPrefs {
   titles?: Record<string, string>; hide?: string[]; boston?: boolean; avatar?: string | null; bg?: string | null; favorites?: NavRef[]; recent_items?: NavRef[];
   layout?: Record<string, import('./layout').ScreenLayout>; home_presets?: Record<string, import('./layout').ScreenLayout>; home_active?: string;
+  free_layout?: Record<string, import('./freeform').FreeMap>; // free placement per `${screen}|d` (computer) / `|t` (tablet)
+  free_gap?: number; // minimum space between boxes in px
+  bg_history?: string[]; // every background used (storage paths or image URLs), newest first
   todo_hidden?: string[]; // completed to-dos removed from the Home card (still in Tasks)
   dock?: string[]; nav_pins?: NavRef[]; sort?: Record<string, string>; view?: Record<string, string>;
   boxes?: Record<string, Record<string, import('./freeform').Box>>; renames?: Record<string, string>; hidden_ui?: string[]; canvas?: Record<string, import('./freeform').CanvasItem[]>;

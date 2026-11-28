@@ -29,7 +29,7 @@ export function useLookUpload() {
     const path = `${u.user!.id}/ui/${kind}-${Date.now()}.webp`;
     const up = await supabase.storage.from('files').upload(path, blob, { contentType: 'image/webp', upsert: true });
     if (up.error) throw up.error;
-    await update.mutateAsync({ ui_prefs: { ...ui, [kind]: path } });
+    await update.mutateAsync({ ui_prefs: { ...ui, [kind]: path, ...(kind === 'bg' ? { bg_history: [path, ...(ui.bg_history ?? []).filter((x) => x !== path)].slice(0, 200) } : {}) } });
     if (kind === 'bg') setPref('bgCustom', '1');
   };
 }
@@ -39,6 +39,31 @@ export function useLookUrl(kind: 'avatar' | 'bg') {
   return useQuery({ queryKey: ['look', path], enabled: !!path, staleTime: 45 * 60_000, queryFn: () => (/^https?:/.test(path!) ? Promise.resolve(path!) : signedUrl(path!)) }).data ?? null;
 }
 
+// ── Current background, cached on the device so the app opens with it (not the old castle picture) ──
+const BG_CACHE = 'su-bg', BG_KEY = '/__bg/current';
+let bootPath: string | null = null;
+/** Called once at start-up (main.tsx), before sign-in: shows the last background straight from the device cache. */
+export async function bootBackground() {
+  try {
+    if (!('caches' in window)) return;
+    const r = await (await caches.open(BG_CACHE)).match(BG_KEY);
+    if (!r) return;
+    bootPath = decodeURIComponent(r.headers.get('x-path') ?? '');
+    setBackground(URL.createObjectURL(await r.blob()));
+  } catch { /* no cache */ }
+}
+async function cacheBackground(path: string | null, url: string | null) {
+  try {
+    if (!('caches' in window)) return;
+    const c = await caches.open(BG_CACHE);
+    if (!path || !url) { await c.delete(BG_KEY); return; }
+    const res = await fetch(url);
+    if (!res.ok) return;
+    await c.put(BG_KEY, new Response(await res.blob(), { headers: { 'Content-Type': res.headers.get('Content-Type') ?? 'image/webp', 'x-path': encodeURIComponent(path) } }));
+    bootPath = path;
+  } catch { /* offline */ }
+}
+
 /** Shell'de bir kez: özel arkaplanı sahneye ve CSS yedeğine uygular. */
 export function useApplyBackground() {
   const profile = useProfile();
@@ -46,9 +71,34 @@ export function useApplyBackground() {
   const url = useLookUrl('bg');
   useEffect(() => {
     if (!profile.data) return;
-    if (!path) { setPref('bgCustom', '0'); setBackground(null); return; }
-    if (url) setBackground(url);
+    if (!path) { setPref('bgCustom', '0'); setBackground(null); void cacheBackground(null, null); return; }
+    setPref('bgCustom', '1');
+    if (!url) return;
+    setBackground(url);
+    if (path !== bootPath) void cacheBackground(path, url);
   }, [profile.data, path, url]);
+}
+
+/** Every background ever used: uploaded ones (kept in storage) + artwork / web images from the history. Newest first. */
+export function useBackgroundGallery() {
+  const history = useProfile().data?.ui_prefs?.bg_history ?? [];
+  return useQuery({
+    queryKey: ['bg-gallery', history.length],
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      const { data: u } = await supabase.auth.getUser();
+      const dir = `${u.user!.id}/ui`;
+      const { data, error } = await supabase.storage.from('files').list(dir, { limit: 500, search: 'bg-', sortBy: { column: 'created_at', order: 'desc' } });
+      if (error) throw error;
+      const paths = (data ?? []).filter((f) => f.name.startsWith('bg-')).map((f) => `${dir}/${f.name}`);
+      const extra = history.filter((p) => !paths.includes(p));
+      const all = [...paths, ...extra];
+      const storagePaths = all.filter((p) => !/^https?:/.test(p));
+      const signed = storagePaths.length ? (await supabase.storage.from('files').createSignedUrls(storagePaths, 3600)).data ?? [] : [];
+      const urlOf = new Map(signed.map((x) => [x.path, x.signedUrl]));
+      return all.map((p) => ({ path: p, url: /^https?:/.test(p) ? p : urlOf.get(p) ?? null })).filter((x) => x.url) as { path: string; url: string }[];
+    },
+  });
 }
 
 /** Home düğmesinin simgesi: profil fotoğrafı varsa o, yoksa verilen simge. */

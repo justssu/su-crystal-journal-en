@@ -144,6 +144,8 @@ const APP_DEFAULTS = new Set(['Untitled page', 'Untitled', 'Untitled artwork', '
 const isUser = (s: string) => USER.has(s) && !APP_DEFAULTS.has(s);
 
 // ── DOM engine ──
+/** The English source of a text node even while it shows Turkish (layout keys, renames and hidden buttons stay language-independent). */
+export function sourceText(n: Text) { const tt = (n.nodeValue ?? '').trim(); const st = TEXT.get(n); return st && tt === st.applied ? st.orig : tt; }
 interface St { orig: string; applied: string }
 const TEXT = new WeakMap<Text, St>();
 const ATTR = new WeakMap<Element, Record<string, St>>();

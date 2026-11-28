@@ -2,7 +2,7 @@
 // Günün eserinden (ArtOfTheDay) her zaman farklıdır; ~14 sn'de bir yumuşakça başka bir esere geçer.
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useNfts } from '../lib/nft';
+import { displayUrl, useNfts } from '../lib/nft';
 import { archUrl } from '../crystal/chrome';
 
 export function HeroArt() {
@@ -33,7 +33,7 @@ export function HeroArt() {
   if (idx < 0 || !items[idx]) return null;
   const n = items[idx];
   const key = n.contract + n.tokenId;
-  const src = failed[key] || !n.original ? n.thumb : n.original;
+  const src = failed[key] ? (n.original ?? n.thumb) : (displayUrl(n) ?? n.thumb);
   const to = `/collections/${n.c}?artwork=${n.contract.slice(0, 10).toLowerCase()}-${n.tokenId}`;
   return (
     <figure className="hero-art">

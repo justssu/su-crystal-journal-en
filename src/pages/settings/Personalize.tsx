@@ -142,7 +142,7 @@ export function AppearanceSettings() {
     const a = arts.data?.find((x) => x.id === id); if (!a) return;
     const path = a.file_id ? files.data?.find((f) => f.id === a.file_id)?.storage_path : a.nft_image;
     if (!path) return;
-    write((u) => ({ ...u, bg: path, look: { ...(u.look ?? {}), bgArtwork: id } }));
+    write((u) => ({ ...u, bg: path, bg_history: [path, ...(u.bg_history ?? []).filter((x) => x !== path)].slice(0, 200), look: { ...(u.look ?? {}), bgArtwork: id } }));
     setPick(false);
   };
   return (

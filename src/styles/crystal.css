@@ -1906,3 +1906,84 @@ body.fx-dragging .main { pointer-events: none; }
 .todo-row.done .stamp { text-decoration: none; }
 .todo-row .icon-only { flex: none; opacity: .7; }
 .todo-row .icon-only:hover { opacity: 1; }
+/* Background gallery (Settings → Personalize): every background ever used */
+.bg-gal { display: grid; gap: 8px; margin-top: 14px; }
+.bg-gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.bg-gal-it { position: relative; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 14px; overflow: hidden; cursor: pointer; background: #fff; box-shadow: 0 0 0 2px #fff, 0 8px 20px -10px rgba(140,30,100,.5); }
+.bg-gal-it img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bg-gal-it.on { box-shadow: 0 0 0 3px #FF4FA8, 0 8px 20px -8px rgba(194,31,120,.6); }
+.bg-gal-def { background: url('/arkaplan.webp') 78% 50% / cover; }
+.bg-gal-lbl { position: absolute; left: 6px; bottom: 6px; display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.85); font-size: 11px; font-weight: 700; color: var(--rose-700, #A82D5E); }
+.bg-gal-on { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #FF4FA8; color: #fff; }
+/* own background expected: never flash the castle while it loads (index.html sets .bg-pending) */
+html.bg-pending:not(.has-bg) body { background-image: linear-gradient(180deg, #A99AF0 0%, #E9A9DE 38%, #FFC8B4 66%, #C9B3EE 100%) !important; }
+
+/* ── Free placement (tablet & computer): boxes sit exactly where they were dropped, never overlapping ── */
+.main.fx-free { position: relative; min-height: var(--fx-mh, auto); }
+.main.fx-free .fx-abs { position: absolute !important; left: var(--fx-l) !important; top: var(--fx-t) !important; width: var(--fx-wd) !important; height: var(--fx-ht) !important;
+  max-width: none !important; min-width: 0 !important; min-height: 0 !important; margin: 0 !important; transform: none !important; grid-column: auto !important; grid-row: auto !important; overflow: auto; z-index: 1; box-sizing: border-box; }
+.main.fx-free .fx-abs > .glass.panel, .main.fx-free .fx-abs > section, .main.fx-free .fx-abs > .hero { height: 100%; min-height: 0; overflow: auto; box-sizing: border-box; }
+html:not(.editing) .main.fx-free .fx-abs.fx-hide { display: none !important; }
+body.fx-dragging .main.fx-free .fx-abs { transition: left .12s ease, top .12s ease; }
+/* sortable sections: in free placement the section's own edit row floats over the box instead of taking space; reorder handle not needed */
+.fx-free-on .main.fx-free .fx-abs > .ed-chrome { position: absolute; top: 6px; left: 6px; z-index: 4; margin: 0; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.85); box-shadow: 0 4px 14px rgba(120,40,90,.15); }
+.fx-free-on .main.fx-free .ed-grip, .fx-free-on .cv-bar .fx-grip, .fx-free-on .cv-item > .fx-rs-c { display: none !important; }
+.fx-free-on .main.fx-free .cv-item.cv-edit { margin-top: 0 !important; }
+.fx-free-on .main.fx-free .cv-layer { padding: 0; }
+/* overlay: move handle + controls at the top right of every box */
+.fx-box.fx-wide .fx-bar, .fx-box.fx-wide.fx-in-sort .fx-bar { top: 4px; right: 4px; left: auto; border-radius: 12px; }
+.fx-box.fx-wide { border-color: rgba(255,79,168,.6); }
+.fx-grip { cursor: grab; touch-action: none; }
+body.fx-dragging .fx-grip { cursor: grabbing; }
+.fx-guide { position: fixed; pointer-events: none; z-index: 61; background: #FF4FA8; opacity: .85; }
+.fx-guide-v { top: 0; bottom: 0; width: 1px; }
+.fx-guide-h { left: 0; right: 0; height: 1px; }
+.fx-ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: -6px 0 var(--s4, 16px); padding: 8px 14px; border-radius: 16px; background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.9); font-size: 13px; color: var(--ink-700, #5E3E52); }
+.fx-ctrl-t { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 220px; }
+.fx-gap { display: inline-flex; align-items: center; gap: 8px; }
+.fx-gap input { width: 120px; accent-color: #FF4FA8; }
+@media (pointer: coarse) { .fx-gap input { width: 150px; height: 28px; } }
+/* Artwork viewer: still glass, but the info side is a frosted, near-opaque pane so every word is crisp and readable */
+.lb .lb-bg { background: rgba(38,12,32,.58); backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); }
+.lb .lb-card { background: linear-gradient(160deg, rgba(255,253,254,.86), rgba(255,245,251,.82) 55%, rgba(247,242,255,.84)) !important;
+  backdrop-filter: blur(34px) saturate(1.5) !important; -webkit-backdrop-filter: blur(34px) saturate(1.5) !important; box-shadow: 0 30px 80px -20px rgba(40,10,30,.55), inset 0 0 0 1px rgba(255,255,255,.9) !important; }
+.lb .lb-card::before { opacity: .35; }
+.lb .lb-info { color: #2E1A28; text-shadow: none; }
+.lb .lb-info h2 { color: #A82D5E; text-shadow: 0 1px 0 rgba(255,255,255,.8); }
+.lb .lb-info p, .lb .lb-info .desc, .lb .lb-info li { color: #3A2131; line-height: 1.6; }
+.lb .lb-info .muted, .lb .lb-info .small { color: #6B4A5E; }
+.lb .lb-img { image-rendering: auto; }
+/* Artwork viewer, final: real crystal glass (you see the colours behind, softly), with crisp dark text on a soft frost */
+.lb .lb-card { background: linear-gradient(160deg, rgba(255,255,255,.5), rgba(255,236,248,.38) 55%, rgba(236,228,255,.44)) !important;
+  backdrop-filter: blur(48px) saturate(1.9) brightness(1.1) !important; -webkit-backdrop-filter: blur(48px) saturate(1.9) brightness(1.1) !important;
+  box-shadow: 0 30px 80px -20px rgba(40,10,30,.55), inset 0 0 0 1px rgba(255,255,255,.75), inset 0 1px 0 rgba(255,255,255,.95) !important; }
+.lb .lb-card::before { opacity: .55; }
+.lb .lb-info { position: relative; margin: 6px; border-radius: 20px; background: linear-gradient(170deg, rgba(255,255,255,.5), rgba(255,246,251,.34)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); }
+.lb .lb-info, .lb .lb-info p, .lb .lb-info .desc, .lb .lb-info li { color: #24101E; text-shadow: 0 0 10px rgba(255,255,255,.75), 0 1px 1px rgba(255,255,255,.6); }
+.lb .lb-info h2 { color: #9C1F5A; text-shadow: 0 0 12px rgba(255,255,255,.85), 0 1px 0 rgba(255,255,255,.9); }
+.lb .lb-info .muted, .lb .lb-info .small { color: #5A3550; }
+@media (max-width: 860px) { .lb .lb-info { margin: 0; border-radius: 0; } }
+/* Artwork viewer: silky cross-fade between images (next one is decoded before it appears) */
+.zs-in .lb-img.lb-cur { animation: lbFadeIn .22s cubic-bezier(.2,.8,.2,1) both; z-index: 2; }
+.zs-in .lb-img.lb-prev { animation: lbFadeOut .22s ease both; z-index: 1; pointer-events: none; }
+@keyframes lbFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lbFadeOut { from { opacity: 1; } to { opacity: 0; } }
+.lb-spin-late { animation: lbLate .2s .35s both; }
+@keyframes lbLate { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .zs-in .lb-img.lb-cur, .zs-in .lb-img.lb-prev { animation-duration: .01s; } }
+
+/* Artwork viewer, crystal glass: clear, colourful refraction with a bright rim and prism edge; text stays crisp with a soft light halo */
+.lb .lb-card { background: linear-gradient(150deg, rgba(255,255,255,.26), rgba(255,220,240,.12) 45%, rgba(200,235,255,.16)) !important;
+  backdrop-filter: blur(28px) saturate(2.1) brightness(1.06) contrast(1.02) !important; -webkit-backdrop-filter: blur(28px) saturate(2.1) brightness(1.06) contrast(1.02) !important;
+  border: 1px solid rgba(255,255,255,.7) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35), inset 2px 0 0 rgba(255,110,190,.28), inset -2px 0 0 rgba(80,220,230,.28),
+    0 0 0 1px rgba(255,255,255,.18), 0 30px 80px -24px rgba(30,6,24,.6) !important; }
+.lb .lb-card::before { opacity: .8; background: radial-gradient(520px circle at 18% -8%, rgba(255,255,255,.55), rgba(255,255,255,0) 60%), linear-gradient(120deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,0) 70%, rgba(255,255,255,.14) 100%); }
+.lb .lb-info { background: linear-gradient(165deg, rgba(255,255,255,.32), rgba(255,240,250,.18) 60%, rgba(235,245,255,.2)) !important;
+  border: 1px solid rgba(255,255,255,.6); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 8px 30px -14px rgba(60,10,40,.35) !important;
+  backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); }
+.lb .lb-info, .lb .lb-info p, .lb .lb-info .desc, .lb .lb-info li { color: #1E0C19 !important; font-weight: 500;
+  text-shadow: 0 0 1px rgba(255,255,255,.9), 0 0 8px rgba(255,255,255,.85), 0 0 18px rgba(255,255,255,.55) !important; }
+.lb .lb-info h2 { color: #8E1650 !important; text-shadow: 0 0 1px #fff, 0 0 10px rgba(255,255,255,.95), 0 0 22px rgba(255,255,255,.6) !important; }
+.lb .lb-info .muted, .lb .lb-info .small { color: #4A2440 !important; }
+.lb .lb-stage { background: rgba(255,255,255,.14); border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }

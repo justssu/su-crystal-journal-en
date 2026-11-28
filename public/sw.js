@@ -31,10 +31,36 @@ async function receiveShare(request) {
   return Response.redirect(new URL('inbox?shared=1', self.registration.scope).href, 303);
 }
 
+// Images (artworks, collections, gallery, backgrounds) are kept on the device after the first view: cache-first, so they open
+// instantly every time, even offline. Private storage links are keyed without their changing token. Oldest entries are trimmed.
+const IMG_CACHE = 'su-img-v1', IMG_MAX = 1500;
+const IMG_HOST = /(^|\.)(alchemy\.com|seadn\.io|cloudinary\.com|pinata\.cloud|pixura\.io|ipfs\.io|arweave\.net|supabase\.co)$/;
+function imgKey(u) {
+  if (u.hostname.endsWith('supabase.co')) return u.origin + u.pathname.replace('/storage/v1/object/sign/', '/storage/v1/object/');
+  return u.href;
+}
+let trimming = false;
+async function trimImages(c) {
+  if (trimming) return; trimming = true;
+  try { const keys = await c.keys(); for (let i = 0; i < keys.length - IMG_MAX; i++) await c.delete(keys[i]); } finally { trimming = false; }
+}
+async function imageFirst(req, u) {
+  const c = await caches.open(IMG_CACHE), key = imgKey(u);
+  const hit = await c.match(key);
+  if (hit) return hit;
+  try {
+    const res = await fetch(u.href, u.origin === self.location.origin ? {} : { mode: 'cors', credentials: 'omit' });
+    if (res.ok) { c.put(key, res.clone()).then(() => trimImages(c)).catch(() => undefined); }
+    return res;
+  } catch { return fetch(req); }
+}
+
 // Çevrim dışıyken uygulama kabuğunu aç; veriler her zaman ağdan gelir.
 self.addEventListener('fetch', (event) => {
   const u = new URL(event.request.url);
   if (event.request.method === 'POST' && u.href.startsWith(self.registration.scope) && u.pathname.endsWith('/share-target')) { event.respondWith(receiveShare(event.request)); return; }
+  if (event.request.method === 'GET' && u.origin === self.location.origin && u.pathname.includes('/nft/')) { event.respondWith(imageFirst(event.request, u)); return; }
+  if (event.request.method === 'GET' && event.request.destination === 'image' && IMG_HOST.test(u.hostname) && (!u.hostname.endsWith('supabase.co') || u.pathname.includes('/storage/v1/object/'))) { event.respondWith(imageFirst(event.request, u)); return; }
   if (event.request.mode !== 'navigate') return;
   event.respondWith(fetch(event.request).catch(() => caches.match(self.registration.scope)));
 });

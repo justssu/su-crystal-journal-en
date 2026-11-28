@@ -6,7 +6,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Check, Eye, EyeOff, GripVertical, Link2, Pencil, RotateCcw, StickyNote, type LucideIcon } from 'lucide-react';
+import { Check, Eye, EyeOff, GripVertical, Link2, Move, Pencil, RotateCcw, StickyNote, type LucideIcon } from 'lucide-react';
 import { useProfile } from './data';
 import { usePrefsWriter, type UiPrefs } from './ui';
 import { ICONS, iconOf } from './icons';
@@ -177,7 +177,9 @@ export function EditBar() {
   const list = [...screens].filter((s) => s !== 'nav');
   return (
     <div className="ed-bar" ref={ref} role="status">
-      <span className="ed-bar-t"><Pencil size={14} /> Drag <GripVertical size={13} /> to reorder · drag a corner or edge to resize freely · <Eye size={13} /> hide · <Pencil size={12} /> rename</span>
+      {window.innerWidth > 760
+        ? <span className="ed-bar-t"><Pencil size={14} /> Drag <Move size={13} /> to move a box anywhere · drag a corner or edge to resize · <Eye size={13} /> hide · <Pencil size={12} /> rename</span>
+        : <span className="ed-bar-t"><Pencil size={14} /> Drag <GripVertical size={13} /> to reorder · pull the bottom edge for height · <Eye size={13} /> hide · <Pencil size={12} /> rename</span>}
       {ask ? (
         <span className="row" style={{ gap: 6 }}>
           <span className="small">Reset this screen?</span>

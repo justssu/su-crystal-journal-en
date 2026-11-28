@@ -90,7 +90,7 @@ function ItemView({ it, edit, patch, remove, onLink, onRename }: { it: CanvasIte
   }
   const go = () => { if (edit || !v.href) return; if (/^https?:/.test(v.href)) window.open(v.href, '_blank', 'noopener'); else nav(v.href); };
   return (
-    <div ref={sort.ref as never} className={`cv-item cv-${v.kind}${edit ? ' cv-edit' : ''}${sort.dragging ? ' cv-drag' : ''}`} style={{ ...sort.style, width: v.w, minHeight: v.h, ['--cv' as string]: v.color ?? COLORS[0] }}>
+    <div ref={sort.ref as never} data-fx-key={`cv:${it.id}`} className={`cv-item cv-${v.kind}${edit ? ' cv-edit' : ''}${sort.dragging ? ' cv-drag' : ''}`} style={{ ...sort.style, width: v.w, minHeight: v.h, ['--cv' as string]: v.color ?? COLORS[0] }}>
       {edit && (
         <div className="cv-bar fx-ui">
           <button type="button" className="fx-b fx-grip" aria-label="Drag to reorder" title="Drag to reorder" {...sort.handle}><GripVertical size={14} /></button>

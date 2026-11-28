@@ -339,17 +339,41 @@ export async function linkFile(file_id: string, entity_type: string, entity_id: 
   if (error) throw error;
 }
 
-const urlCache = new Map<string, { url: string; exp: number }>();
+// Signed file links: requested in batches (one request for a whole gallery instead of one per image) and kept on the device
+// for days, so the same URL is reused and the browser serves the image from its own cache: galleries open instantly.
+const SIGN_TTL = 7 * 24 * 3600, SIGN_KEEP = 6 * 24 * 3600_000, SIGN_STORE = 'su:signed';
+const urlCache = new Map<string, { url: string; exp: number }>((() => {
+  try { const now = Date.now(); return (JSON.parse(localStorage.getItem(SIGN_STORE) ?? '[]') as [string, { url: string; exp: number }][]).filter(([, v]) => v.exp > now); } catch { return []; }
+})());
+let saveT = 0;
+const saveUrls = () => { if (saveT) return; saveT = window.setTimeout(() => { saveT = 0; try { localStorage.setItem(SIGN_STORE, JSON.stringify([...urlCache].slice(-1500))); } catch { /* full */ } }, 800); };
+let pendingSign: Map<string, { res: (u: string) => void; rej: (e: unknown) => void }[]> | null = null;
+async function flushSign() {
+  const b = pendingSign!; pendingSign = null;
+  const paths = [...b.keys()];
+  for (let i = 0; i < paths.length; i += 100) {
+    const chunk = paths.slice(i, i + 100);
+    const { data, error } = await supabase.storage.from('files').createSignedUrls(chunk, SIGN_TTL);
+    chunk.forEach((p) => {
+      const hit = data?.find((d) => d.path === p);
+      if (hit?.signedUrl) { urlCache.set(p, { url: hit.signedUrl, exp: Date.now() + SIGN_KEEP }); b.get(p)!.forEach((x) => x.res(hit.signedUrl)); }
+      else b.get(p)!.forEach((x) => x.rej(error ?? new Error(hit?.error ?? 'File not found.')));
+    });
+  }
+  saveUrls();
+}
 export async function signedUrl(path: string) {
   const c = urlCache.get(path);
   if (c && c.exp > Date.now()) return c.url;
-  const { data, error } = await supabase.storage.from('files').createSignedUrl(path, 3600);
-  if (error) throw error;
-  urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 50 * 60_000 });
-  return data.signedUrl;
+  return new Promise<string>((res, rej) => {
+    if (!pendingSign) { pendingSign = new Map(); setTimeout(() => { void flushSign(); }, 16); }
+    const l = pendingSign.get(path) ?? []; l.push({ res, rej }); pendingSign.set(path, l);
+  });
 }
+/** Already-known link (no waiting) — lets images render on the very first frame. */
+export const cachedUrl = (path?: string | null) => { if (!path) return null; const c = urlCache.get(path); return c && c.exp > Date.now() ? c.url : null; };
 export function useSignedUrl(path?: string | null) {
-  return useQuery({ queryKey: ['signed', path], enabled: !!path, staleTime: 45 * 60_000, queryFn: () => signedUrl(path!) });
+  return useQuery({ queryKey: ['signed', path], enabled: !!path, staleTime: 5 * 24 * 3600_000, initialData: cachedUrl(path) ?? undefined, queryFn: () => signedUrl(path!) });
 }
 
 // ── Journal ─────────────────────────────────────────────

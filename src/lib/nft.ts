@@ -6,13 +6,17 @@ import { supabase } from './supabase';
 import { useAllPages, useProjects } from './data';
 import type { Project } from './types';
 
-export interface Nft { c: string; contract: string; tokenId: string; name: string; description: string; thumb: string | null; original: string | null; video: string | null; file: string | null; opensea: string; superrare: string | null }
+export interface Nft { c: string; contract: string; tokenId: string; name: string; description: string; thumb: string | null; original: string | null; video: string | null; file: string | null; opensea: string; superrare: string | null;
+  /** copies stored in this site (scripts/fetch_nft_images.py): full resolution + 480 px preview */ lf?: string | null; lt?: string | null; full?: string | null; thumbRemote?: string | null }
 export interface Col { name: string; slug: string; description: string }
 export interface NftData { collections: Col[]; items: Nft[] }
 
 export function useNfts() {
-  return useQuery({ queryKey: ['nft-data'], staleTime: Infinity, queryFn: async (): Promise<NftData> => {
-    const d: NftData = await (await fetch(`${import.meta.env.BASE_URL}collections.json`)).json();
+  return useQuery({ queryKey: ['nft-data', 'local-v3'], staleTime: 6 * 3600_000, queryFn: async (): Promise<NftData> => {
+    const d: NftData = await (await fetch(`${import.meta.env.BASE_URL}collections.json`, { cache: 'no-cache' })).json();
+    // use the copies stored in this site first (fast everywhere, kept on the device); remote URLs stay as fallback
+    const base = import.meta.env.BASE_URL;
+    d.items.forEach((i) => { i.thumbRemote = i.thumb; if (i.lt) i.thumb = base + i.lt; if (i.lf) i.full = base + i.lf; });
     const n = new Map<string, number>(); d.items.forEach((i) => n.set(i.c, (n.get(i.c) ?? 0) + 1));
     d.collections.sort((a, b) => (n.get(b.slug) ?? 0) - (n.get(a.slug) ?? 0));
     return d;
@@ -109,4 +113,16 @@ export async function copyImage(n: Nft): Promise<void> {
     return new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Image could not be prepared'))), 'image/png'));
   })() });
   await navigator.clipboard.write([item]);
+}
+
+/** Full-resolution image for the viewer, from the fastest source: a fast CDN original as is, otherwise the CDN's
+ *  full-size (no downscaling, "fit=scale-down") AVIF/WebP at quality 95 — same pixels as the original, a fraction of the bytes.
+ *  Slow IPFS originals are only the last resort. Every image is kept on the device by the service worker after the first view. */
+export function displayUrl(n: Nft): string | null {
+  if (n.full) return n.full;
+  const o = n.original ?? '', t = n.thumbRemote ?? n.thumb ?? '';
+  if (/^https:\/\/(raw2\.seadn\.io|i2c\.seadn\.io)\//.test(o)) return o;
+  if (/nft2-cdn\.alchemy\.com\/cdn-cgi\/image\//.test(t)) return t.replace(/cdn-cgi\/image\/[^/]+/, 'cdn-cgi/image/width=8000,height=8000,fit=scale-down,format=auto,quality=95');
+  if (/^https:\/\/nft2-cdn\.alchemy\.com\//.test(o)) return o;
+  return o || t || null;
 }

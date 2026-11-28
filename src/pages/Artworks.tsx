@@ -208,7 +208,7 @@ function ArtworkDetail({ id }: { id: string }) {
         </section>
       </div>
       {pick === 'image' && <MediaPickerDialog mode="gallery" visualOnly multiple={false} onClose={() => setPick('')} onPick={(fs) => { setPick(''); if (fs[0]) void save({ file_id: fs[0].id }); }} />}
-      {pick === 'nft' && <NftPick onClose={() => setPick('')} onPick={(n) => { setPick(''); void save({ nft_key: artKey(n), nft_image: n.thumb ?? n.original, title: f.title && f.title !== 'Untitled artwork' ? f.title : n.name, description: f.description || n.description || null, technique: f.technique || 'Digital (NFT)' }); }} />}
+      {pick === 'nft' && <NftPick onClose={() => setPick('')} onPick={(n) => { setPick(''); void save({ nft_key: artKey(n), nft_image: n.thumbRemote ?? n.thumb ?? n.original, title: f.title && f.title !== 'Untitled artwork' ? f.title : n.name, description: f.description || n.description || null, technique: f.technique || 'Digital (NFT)' }); }} />}
     </>
   );
 }
@@ -232,7 +232,7 @@ export async function openOrCreateFromNft(n: import('../lib/nft').Nft): Promise<
   const key = artKey(n);
   const { data: ex } = await supabase.from('artworks').select('id').eq('nft_key', key).is('deleted_at', null).limit(1);
   if (ex?.length) return ex[0].id as string;
-  const { data, error } = await supabase.from('artworks').insert({ title: n.name, nft_key: key, nft_image: n.thumb ?? n.original, description: n.description || null, technique: 'Digital (NFT)', edition: 'Unique (1/1)' }).select('id').single();
+  const { data, error } = await supabase.from('artworks').insert({ title: n.name, nft_key: key, nft_image: n.thumbRemote ?? n.thumb ?? n.original, description: n.description || null, technique: 'Digital (NFT)', edition: 'Unique (1/1)' }).select('id').single();
   if (error) throw error;
   return data.id as string;
 }

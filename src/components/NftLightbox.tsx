@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { CheckSquare, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Expand, FilePlus2, Frame, Lightbulb, Maximize, Share2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useProjects } from '../lib/data';
-import { artKey, copyImage, projectSlug, saveOriginal, shareOriginal, useArtworkPages, type Nft } from '../lib/nft';
+import { artKey, copyImage, displayUrl, projectSlug, saveOriginal, shareOriginal, useArtworkPages, type Nft } from '../lib/nft';
 import { supabase } from '../lib/supabase';
 import { useEditors } from './Editors';
 import { useToast } from './ui';
@@ -35,7 +35,7 @@ export function LinkRow({ label, url, compact }: { label: string; url: string; c
 export function Card({ n, onOpen }: { n: Nft; onOpen: () => void }) {
   return (
     <article className="nft-card" onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
-      <div className="nft-img">{n.thumb && <img src={n.thumb} alt={n.name} loading="lazy" />}<span className="nft-zoom"><Expand size={15} /></span></div>
+      <div className="nft-img">{n.thumb && <img src={n.thumb} alt={n.name} loading="lazy" decoding="async" />}<span className="nft-zoom"><Expand size={15} /></span></div>
       <b>{n.name}</b>
       <div className="stack-links">
         <LinkRow label="OpenSea" url={n.opensea} compact />
@@ -201,13 +201,14 @@ export function Lightbox({ items, index, setIndex, onClose }: { items: Nft[]; in
   const n = items[index];
   const copy = useCopy();
   const toast = useToast();
-  const [loaded, setLoaded] = useState(false);
+  // Smooth switching: the next image is fully decoded off-screen first, then cross-fades over the previous one (no blank frame, no flicker)
+  const [view, setView] = useState<{ cur: string | null; prev: string | null }>({ cur: null, prev: null });
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const strip = useRef<HTMLDivElement>(null);
   const go = useCallback((d: number) => setIndex((index + d + items.length) % items.length), [index, items.length, setIndex]);
-  useEffect(() => { setLoaded(false); setFailed(false); setMsg(''); }, [index]);
+  useEffect(() => { setFailed(false); setMsg(''); }, [index]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement; if (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') return;
@@ -218,9 +219,18 @@ export function Lightbox({ items, index, setIndex, onClose }: { items: Nft[]; in
     return () => { document.removeEventListener('keydown', k); document.body.style.overflow = prev; };
   }, [go, onClose]);
   useEffect(() => { strip.current?.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [index]);
-  useEffect(() => { [1, -1].forEach((d) => { const m = items[(index + d + items.length) % items.length]; if (m?.original) new Image().src = m.original; }); }, [index, items]);
+  // warm the next and previous images so arrows feel instant
+  useEffect(() => { [1, -1, 2, -2].forEach((d) => { const m = items[(index + d + items.length) % items.length]; const u = m && displayUrl(m); if (u) { const im = new Image(); im.decoding = 'async'; im.src = u; } }); }, [index, items]);
   const from = Math.max(0, index - 25), to = Math.min(items.length, index + 26);
-  const src = failed || !n.original ? n.thumb : n.original;
+  const src = failed ? (n.original ?? n.thumb) : displayUrl(n);
+  const loaded = !!src && view.cur === src;
+  useEffect(() => {
+    if (!src || view.cur === src) return;
+    let alive = true;
+    const im = new Image(); im.decoding = 'async'; im.src = src;
+    im.decode().then(() => { if (alive) setView((v) => ({ cur: src, prev: v.cur })); }).catch(() => { if (alive && !failed) setFailed(true); });
+    return () => { alive = false; };
+  }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
   const detail = [n.name, n.description, n.opensea, n.superrare].filter(Boolean).join('\n\n');
   async function save(video = false) { setBusy('save'); const r = await saveOriginal(n, video); toast.ok(r === 'saved' ? 'Original file downloaded' : 'Original opened in a new tab'); setBusy(''); }
   async function copyImg() { setBusy('img'); try { await copyImage(n); toast.ok('Image copied: paste with Cmd+V'); } catch (x) { toast.fail(x); } setBusy(''); }
@@ -241,10 +251,11 @@ export function Lightbox({ items, index, setIndex, onClose }: { items: Nft[]; in
       <div className="lb-card glass">
         <div className="lb-stage">
           <ZoomStage onSwipe={go} resetKey={nftKey(n)}>
-            {n.thumb && !loaded && <img className="lb-ph" src={n.thumb} alt="" draggable={false} />}
-            {src && <img key={src} className="lb-img" src={src} alt={n.name} draggable={false} onLoad={() => setLoaded(true)} onError={() => { if (!failed && n.thumb) setFailed(true); }} style={{ opacity: loaded ? 1 : 0 }} />}
+            {n.thumb && !view.cur && <img className="lb-ph" src={n.thumb} alt="" draggable={false} />}
+            {view.prev && view.prev !== view.cur && <img key={`p-${view.prev}`} className="lb-img lb-prev" src={view.prev} alt="" draggable={false} aria-hidden="true" />}
+            {view.cur && <img key={`c-${view.cur}`} className="lb-img lb-cur" src={view.cur} alt={n.name} draggable={false} />}
           </ZoomStage>
-          {!loaded && <span className="lb-spin">Loading original…</span>}
+          {!loaded && <span className="lb-spin lb-spin-late">Loading original…</span>}
           <div className="lb-mnav">
             <button type="button" className="btn btn-glass icon-btn" onClick={() => go(-1)} aria-label="Previous"><ChevronLeft size={18} /></button>
             <span className="small mono">{index + 1} / {items.length}</span>
