@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />
+<script>/* iPhone enlarges the page when a field is touched and leaves it so */if(/iPhone|iPad|iPod/.test(navigator.userAgent))document.querySelector("meta[name=viewport]").content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"</script>
+<meta name="theme-color" content="#f6efe6" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="SU'rreal" />
+<title>SU'rreal Magical Journal</title>
+<meta name="description" content="Su's magical crystal-glass journal: calendar, projects, galleries, notes." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&family=Urbanist:wght@900&family=Caveat:wght@500..700&family=JetBrains+Mono:wght@400;500&display=swap&subset=latin-ext" />
+<style>
+/* The curtain of the start (src/su19/perde.ts lifts it). Only the compositor moves it, so it flows while the app is loading. */
+@font-face { font-family: "Gloock"; src: url("/src/su19/fonts/Gloock-Regular.ttf") format("truetype"); font-weight: 100 900; font-display: block; }
+#perde { --p1: #ff5fa2; --p2: #ff8a5c; --p3: #8f6bff; --p4: #3fb0ff; --p5: #ffc46b; --p6: #e27bff; position: fixed; inset: 0; z-index: 2147483000; overflow: hidden; background-color: #7a3a6e; }
+#perde.arka { z-index: -1; } #perde.arka .pk { display: none; }
+#perde .pz { position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax; background: conic-gradient(from 20deg in oklab, var(--p1), var(--p2), var(--p6), var(--p3), var(--p1)); animation: pd 46s linear infinite; }
+#perde .pz::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgba(34, 8, 44, .1) 0, rgba(34, 8, 44, .34) 26%, rgba(34, 8, 44, .62) 52%); }
+#perde .pr { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#perde .pk { position: absolute; left: var(--x, 50%); top: var(--y, 50%); width: 260px; margin-left: -130px; transform: translateY(-50%); display: grid; justify-items: center; gap: 22px; }
+#perde .pb { position: relative; width: 164px; height: 164px; border-radius: 50%; background: conic-gradient(from 210deg, #fff, #aeb4c6 9%, #f6f7fb 18%, #8d93a8 29%, #fff 41%, #c3c8d6 52%, #fff 61%, #9299ae 74%, #f2f4f9 86%, #fff); box-shadow: 0 18px 34px rgba(24, 6, 34, .5), 0 3px 8px rgba(24, 6, 34, .4); }
+#perde .ps { position: absolute; inset: 6px; border-radius: 50%; overflow: hidden; background: var(--p3); isolation: isolate; }
+#perde .ps i { position: absolute; inset: -22%; border-radius: 50%; animation: pd 7s linear infinite; background: radial-gradient(circle at 30% 30%, var(--p1) 8%, transparent 40%), radial-gradient(circle at 72% 34%, var(--p2) 6%, transparent 38%), radial-gradient(circle at 64% 74%, var(--p4) 8%, transparent 42%), radial-gradient(circle at 28% 70%, var(--p6) 6%, transparent 40%); }
+#perde .ps i + i { animation: pd 4.6s linear infinite reverse; background: radial-gradient(ellipse 34% 12% at 42% 34%, rgba(255, 255, 255, .8), transparent), radial-gradient(ellipse 14% 30% at 66% 56%, var(--p5), transparent), radial-gradient(ellipse 30% 13% at 40% 70%, var(--p1), transparent); }
+#perde .ps::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(ellipse 30% 17% at 35% 19%, #fff 30%, rgba(255, 255, 255, 0)), radial-gradient(ellipse 34% 9% at 60% 91%, rgba(255, 255, 255, .75), transparent), radial-gradient(circle, transparent 56%, rgba(40, 8, 56, .5) 71%); }
+#perde .pw { font: 400 25px/1.25 "Gloock", "Didot", Georgia, serif; color: #fff; text-align: center; text-shadow: 0 1px 2px rgba(30, 6, 40, .9), 0 2px 10px rgba(30, 6, 40, .65); }
+@keyframes pd { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { #perde .pz, #perde .ps i { animation-duration: 90s; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="perde" role="status"><div class="pz"></div><div class="pk"><div class="pb"><div class="ps"><i></i><i></i></div></div><div class="pw no-i18n">Opening the journal…</div></div></div>
+<script>(function(){var p=document.getElementById("perde"),d=document.documentElement;try{if(localStorage.getItem("su-lang")==="tr")p.querySelector(".pw").textContent="Günlük açılıyor…"}catch(e){}
+try{var s=JSON.parse(localStorage.getItem("su:perde")||"null");if(!s)return;s.renk.forEach(function(c,i){if(c)p.style.setProperty("--p"+(i+1),c)});
+/* the same size as last time: the notebook itself, as it was painted then */if(s.olcu===d.clientWidth+"x"+d.clientHeight){var i=new Image();i.className="pr";i.alt="";i.src=s.src;p.insertBefore(i,p.querySelector(".pk"));if(s.x){p.style.setProperty("--x",s.x+"px");p.style.setProperty("--y",s.y+"px")}}}catch(e){}})()</script>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

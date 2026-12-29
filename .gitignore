@@ -1,0 +1,23 @@
+node_modules
+dist
+.DS_Store
+.claude/
+
+# native build output
+ios/build/
+ios/App/App/public/
+
+# local copy of a personal layout
+home-layout-backup-*.json
+
+# tests
+.env.e2e
+playwright-report/
+test-results/
+
+# dev-only auto sign-in values (never commit)
+*.local
+
+# desktop tools (built on this Mac)
+mac/build/
+mac/*.app

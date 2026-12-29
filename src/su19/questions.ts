@@ -1,0 +1,2 @@
+/** one small question a day */
+export const QUESTIONS = ['What did you do today without hurrying?', 'Which colour was today?', 'What surprised you today?', 'Whose voice stayed with you?', 'What would you like to remember from today?', 'What got lighter today?', 'What did your hands do today?', 'Which small thing went well?', 'What are you curious about right now?', 'What did you leave for tomorrow, gladly?', 'Where did you feel most like yourself?', 'What would you tell last year’s you?', 'What do you want more of this week?', 'What did you see that nobody else noticed?'];

@@ -1,0 +1,39 @@
+/* desktop tools: blocks of clear glass that rise out of the screen; the desktop shows everywhere else */
+html, body, #root { height: 100%; margin: 0; } html.arac, .arac body { background: transparent !important; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+/* room round a tool for its depth and the light it throws (App.swift: pad) */
+.ar { position: absolute; inset: 48px; isolation: isolate; --ink: #fbf9ff; --ink-2: #e6e1f4; color: var(--ink); } .arac .gl-fixed { inset: -56px; }
+.ar :is(b, strong, p, span, small, textarea) { text-shadow: 0 0 2px rgba(4, 1, 10, .9), 0 1px 4px rgba(4, 1, 10, .75), 0 0 12px rgba(4, 1, 10, .45); }
+.pn { position: absolute; inset: 0; } .pn-cam { position: absolute; inset: 0; min-width: 0; border-radius: 32px; padding: 20px 30px 22px; display: flex; flex-direction: column; }
+.pn :is(.pn-no, .pn-ad b, .pn-b, .pn-kal b) { font-family: var(--bas); font-weight: 400; background: linear-gradient(98deg, #fff, var(--pl1) 26%, var(--pl2) 50%, var(--pl3) 74%, #fff) 0 0 / 11em 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 1px 1px rgba(4, 1, 10, .95)) drop-shadow(0 0 5px rgba(4, 1, 10, .5)); }
+.pn-b { font-size: 23px; line-height: 1.25; width: fit-content; padding-right: .1em; }
+/* the day */
+.pn-gun .pn-cam { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: 6px 14px; align-items: center; padding: 19px 24px 22px 30px; } .pn-no { font-size: 66px; line-height: 1; padding-right: .06em; } .pn-gun .pn-ad { gap: 1px; } .pn-gun .pn-ad b { font-size: 28px; line-height: 1.2; } .pn-gun .pn-ad span { font: 650 16px/1.2 var(--gov); }
+.pn-kal { width: 68px; height: 68px; border-radius: 50%; display: grid; place-content: center; justify-items: center; margin: 0 4px 0 0; } .pn-kal b { font-size: 29px; line-height: 27px; } .pn-kal small { font: 700 14px/15px var(--gov); }
+.pn-s { grid-column: 1 / -1; margin: 0; font: 650 16.5px/1.3 var(--gov); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+/* her castle window, large, with its name and the button on one bar of glass under it */
+.pn-ay { isolation: isolate; } .pn-ay > .pencere { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: 2 / 3; }
+.pn-lev { position: absolute; left: 12px; right: 12px; bottom: 8px; height: 54px; padding: 0 7px 0 24px; border-radius: 27px; display: flex; align-items: center; gap: 10px; } .pn-lev b { flex: 1; min-width: 0; font: 650 16px/1.2 var(--gov); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: gel 1.6s ease-out; }
+.pn-d { width: 40px; height: 40px; flex: none; border: 0; border-radius: 50%; display: grid; place-items: center; color: #17102a; cursor: pointer; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); } .pn-d:hover { transform: scale(1.08) rotate(20deg); } .pn-d:active { transform: scale(.92); }
+/* the tasks: what the rows share (the lanes and the head: ray/ray.css) */
+.pn-ad { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; text-shadow: inherit; cursor: text; display: flex; align-items: center; } .pn-ad span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+.pn-el { display: none; flex: none; } .pn-r:is(:hover, [data-ust], :focus-within) .pn-el { display: flex; } .pn-el button { width: 32px; height: 36px; border: 0; padding: 0; background: none; color: inherit; display: grid; place-items: center; border-radius: 16px; cursor: pointer; } .pn-el button:hover { background: rgba(255, 255, 255, .24); } .pn-el svg, .pn-geri svg { filter: drop-shadow(0 0 2px rgba(0, 0, 0, .8)); }
+.pn-duz { flex: 1; min-width: 0; height: 32px; border: 0; outline: 0; padding: 0 10px; border-radius: 16px; background: rgba(0, 0, 0, .34); color: #fff; font: inherit; user-select: text; -webkit-user-select: text; }
+.pn-geri { display: flex; align-items: center; gap: 5px; height: 36px; flex: none; border: 0; padding: 0 10px; border-radius: 18px; background: none; color: inherit; font: 750 14px/1 var(--gov); text-shadow: inherit; cursor: pointer; } .pn-geri i { font-style: normal; } .pn-geri:hover { background: rgba(255, 255, 255, .24); }
+.pn-yeni { align-self: center; min-height: 34px; padding: 0 20px; border-radius: 17px; margin-top: 2px; font: 700 14px/1 var(--gov); color: #17102a; cursor: pointer; } .pn .pn-yeni span, .pn-d { text-shadow: none; }
+/* the question, the quick note */
+.pn-so .pn-cam { justify-content: center; gap: 4px; } .pn-so .pn-b { font-size: 20px; } .pn-so p { margin: 0; font: 650 17px/1.3 var(--gov); }
+.pn-ya .pn-cam { padding: 22px 30px 23px; } .pn-ya textarea { font: 600 19px/1.3 var(--gov); border: 0; outline: 0; background: none; resize: none; width: 100%; height: 52px; padding: 0; color: var(--ink); caret-color: var(--pl2); user-select: text; -webkit-user-select: text; } html #root .pn-ya textarea::placeholder { color: #fbf9ff !important; -webkit-text-fill-color: #fbf9ff; opacity: 1; }
+.ar-yer { display: flex; align-items: center; gap: 9px; font: 650 15px/1.2 var(--gov); color: var(--ink); min-height: 32px; } .ar-yer span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn .alt { display: flex; justify-content: space-between; gap: 12px; margin-top: auto; font: 600 14px/1.25 var(--gov); color: var(--ink-2); } .pn .alt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pn .alt span:last-child { flex: none; }
+/* not signed in yet */
+.ar-gir { align-items: flex-start; gap: 10px; } .ar-gir p { margin: 0; font: 600 16px/1.35 var(--gov); } .ar-gir .btn { margin-top: auto; } .ar-ay .ay-r { position: relative; flex: 1; border-radius: 12px; overflow: hidden; } .ar-ay b { text-align: center; font-size: 15px; margin-top: 9px; }
+/* recording her voice in "What's on your mind?" (src/su19/ses/) */
+.pn-ya .pn-cam { position: relative; } .pn-ya textarea { box-sizing: border-box; } .pn-ya .ses-b { position: absolute; right: 26px; top: 62px; width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+.kayit.kucuk { position: absolute; inset: 48px; border-radius: 34px; padding: 8px 16px; gap: 7px; } .kayit.kucuk .dinler-b { font-size: 19px; line-height: 1.1; } .kayit.kucuk canvas { width: 78%; height: 24px; margin: 0; } .kayit.kucuk .ses-sa { font-size: 23px; } .kayit.kucuk .dinler-dur { min-height: 34px; padding: 0 16px; margin: 0; font-size: 14px; } .kayit.kucuk .ses-dg { min-height: 34px; gap: 10px; }
+.kayit.kucuk .kyt { min-height: 46px; padding: 2px 12px 2px 4px; gap: 10px; } .kayit.kucuk .ses-cal:not(#_) { width: 36px; height: 36px; min-width: 36px; min-height: 36px; } .kayit.kucuk .ses-d { height: 28px; } .kayit.kucuk .ses-z { font-size: 15px; } .kayit.kucuk[data-faz="dinle"] { gap: 8px; }
+.kayit.kucuk .dinler-b { display: none; } .kayit.kucuk[data-faz="dinle"] .dinler-b { display: block; }
+
+/* Words that end in "…": a halo wider than their box was cut into a darker rectangle, so theirs stays close to the letters (see the end of su19.css). */
+.ar :is(.pn-lev b, .pn-gun .pn-ad span, .ray-iz span, .ar-yer span, .alt span) { text-shadow: 0 0 1px rgba(4, 1, 10, .9), 0 1px 2px rgba(4, 1, 10, .85); }
+/* the small buttons of a row wear the ring too */
+.pn-el { gap: 4px; } .pn .pn-el button { width: 32px; height: 32px; border-radius: 50%; } .pn .pn-el button:hover, .pn .pn-geri:hover { background: none; } .pn .pn-geri { padding: 0 13px; }
